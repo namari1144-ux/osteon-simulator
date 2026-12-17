@@ -1,1994 +1,1578 @@
 <!DOCTYPE html>
-<html lang="ko">
+<html lang="en">
 <head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>OSTEON // 생물 이동 시뮬레이터</title>
-    <script src="https://cdn.tailwindcss.com"></script>
-    <link rel="preconnect" href="https://fonts.googleapis.com">
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@300;400;500;600&family=Noto+Sans+KR:wght@300;400;500;700&display=swap" rel="stylesheet">
-    <style>
-        :root {
-            --bg-void: #050507;
-            --ink-black: #060608;
-            --vector-white: #FFFFFF;
-            --vector-dim: rgba(255, 255, 255, 0.24);
-            --vector-faint: rgba(255, 255, 255, 0.08);
-            --accent-crimson: #E11D48;
-        }
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>OSTEON // LOCOMOTION SIMULATOR</title>
+  <style>
+    :root {
+      --bg: #060608;
+      --white: #ffffff;
+      --muted: rgba(255, 255, 255, 0.44);
+      --border: rgba(255, 255, 255, 0.36);
+      --crimson: #e11d48;
+    }
 
-        * {
-            box-sizing: border-box;
-            user-select: none;
-            -webkit-user-select: none;
-        }
+    * {
+      box-sizing: border-box;
+      user-select: none;
+      -webkit-user-select: none;
+      -webkit-tap-highlight-color: transparent;
+    }
 
-        html, body {
-            margin: 0;
-            padding: 0;
-            width: 100%;
-            height: 100%;
-            overflow: hidden;
-            background-color: var(--bg-void);
-            color: var(--vector-white);
-            font-family: 'Noto Sans KR', 'IBM Plex Mono', sans-serif;
-        }
+    html,
+    body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background: var(--bg);
+      color: var(--white);
+      font-family: ui-monospace, "SF Mono", "Cascadia Mono", "IBM Plex Mono", "Consolas", monospace;
+    }
 
-        .mono {
-            font-family: 'IBM Plex Mono', 'Noto Sans KR', monospace;
-        }
+    #viewport {
+      position: fixed;
+      inset: 0;
+      width: 100vw;
+      height: 100vh;
+      display: block;
+      background: var(--bg);
+      touch-action: none;
+      cursor: grab;
+    }
 
-        /* Film grain / Monochrome stipple overlay inspired by dark high-contrast vector art */
-        .stipple-overlay {
-            position: fixed;
-            inset: 0;
-            pointer-events: none;
-            z-index: 40;
-            opacity: 0.075;
-            background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 200 200' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='noiseFilter'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.88' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23noiseFilter)'/%3E%3C/svg%3E");
-            mix-blend-mode: screen;
-        }
+    #viewport.dragging {
+      cursor: grabbing;
+    }
 
-        .vignette-overlay {
-            position: fixed;
-            inset: 0;
-            pointer-events: none;
-            z-index: 35;
-            background: radial-gradient(circle at 50% 50%, transparent 45%, rgba(2, 2, 4, 0.85) 100%);
-        }
+    #viewport.pointer {
+      cursor: pointer;
+    }
 
-        /* Crisp 1px Vector UI Containers */
-        .vec-panel {
-            background: rgba(5, 5, 7, 0.82);
-            backdrop-filter: blur(8px);
-            -webkit-backdrop-filter: blur(8px);
-            border: 1px solid rgba(255, 255, 255, 0.28);
-            transition: border-color 0.2s ease, opacity 0.35s ease, transform 0.35s ease;
-        }
+    /* Top-left ultra-minimal branding */
+    .brand {
+      position: fixed;
+      top: 22px;
+      left: 26px;
+      z-index: 10;
+      pointer-events: none;
+    }
 
-        .vec-panel:hover {
-            border-color: rgba(255, 255, 255, 0.55);
-        }
+    .brand-title {
+      margin: 0;
+      font-size: 16px;
+      font-weight: 700;
+      letter-spacing: 0.28em;
+      line-height: 1.1;
+      color: var(--white);
+    }
 
-        .vec-btn {
-            background: rgba(8, 8, 11, 0.9);
-            border: 1px solid rgba(255, 255, 255, 0.3);
-            color: #FFFFFF;
-            transition: all 0.16s cubic-bezier(0.16, 1, 0.3, 1);
-            cursor: pointer;
-        }
+    .brand-sub {
+      margin: 5px 0 0 0;
+      font-size: 9px;
+      font-weight: 400;
+      letter-spacing: 0.22em;
+      color: var(--muted);
+    }
 
-        .vec-btn:hover {
-            background: rgba(255, 255, 255, 0.12);
-            border-color: #FFFFFF;
-        }
+    /* Right-side compact vertical stack of 4 English buttons ONLY */
+    .gait-nav {
+      position: fixed;
+      right: 26px;
+      top: 50%;
+      transform: translateY(-50%);
+      z-index: 10;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
 
-        .vec-btn.active {
-            background: #FFFFFF;
-            color: #050507;
-            border-color: #FFFFFF;
-            font-weight: 600;
-        }
+    .gait-btn {
+      width: 84px;
+      padding: 7px 10px;
+      background: rgba(6, 6, 8, 0.9);
+      border: 1px solid var(--border);
+      border-radius: 0;
+      color: rgba(255, 255, 255, 0.72);
+      font-family: inherit;
+      font-size: 11px;
+      font-weight: 500;
+      letter-spacing: 0.08em;
+      text-align: left;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      transition: background-color 0.14s ease, color 0.14s ease, border-color 0.14s ease;
+    }
 
-        .vec-btn.crimson-active {
-            background: rgba(225, 29, 72, 0.16);
-            border-color: #E11D48;
-            color: #FFFFFF;
-            box-shadow: 0 0 15px rgba(225, 29, 72, 0.25);
-        }
+    .gait-btn:hover {
+      border-color: var(--white);
+      color: var(--white);
+    }
 
-        /* Hairline Custom Range Slider */
-        input[type="range"].vec-slider {
-            -webkit-appearance: none;
-            appearance: none;
-            width: 100%;
-            height: 1px;
-            background: rgba(255, 255, 255, 0.35);
-            outline: none;
-            cursor: pointer;
-        }
+    .gait-btn .dot {
+      width: 4px;
+      height: 4px;
+      background: var(--crimson);
+      transform: rotate(45deg);
+      opacity: 0;
+      transition: opacity 0.14s ease;
+    }
 
-        input[type="range"].vec-slider::-webkit-slider-thumb {
-            -webkit-appearance: none;
-            appearance: none;
-            width: 9px;
-            height: 9px;
-            background: #050507;
-            border: 1.5px solid #FFFFFF;
-            transform: rotate(45deg);
-            cursor: pointer;
-            transition: transform 0.15s ease, background 0.15s ease;
-        }
+    .gait-btn.active {
+      background: var(--white);
+      border-color: var(--white);
+      color: var(--bg);
+      font-weight: 700;
+    }
 
-        input[type="range"].vec-slider::-webkit-slider-thumb:hover {
-            background: #E11D48;
-            border-color: #E11D48;
-            transform: rotate(45deg) scale(1.25);
-        }
+    .gait-btn.active .dot {
+      opacity: 1;
+    }
 
-        input[type="range"].vec-slider::-moz-range-thumb {
-            width: 9px;
-            height: 9px;
-            background: #050507;
-            border: 1.5px solid #FFFFFF;
-            border-radius: 0;
-            transform: rotate(45deg);
-            cursor: pointer;
-        }
+    /* Subtle hover tag tracking floor bone */
+    #hover-tag {
+      position: fixed;
+      z-index: 20;
+      pointer-events: none;
+      opacity: 0;
+      transform: translate(-50%, -140%);
+      padding: 4px 8px;
+      background: var(--bg);
+      border: 1px solid var(--white);
+      font-size: 10px;
+      font-weight: 600;
+      letter-spacing: 0.14em;
+      color: var(--white);
+      white-space: nowrap;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      transition: opacity 0.1s ease;
+    }
 
-        /* Custom Scrollbar for Specimen Tray */
-        ::-webkit-scrollbar {
-            width: 3px;
-            height: 3px;
-        }
-        ::-webkit-scrollbar-track {
-            background: rgba(255, 255, 255, 0.04);
-        }
-        ::-webkit-scrollbar-thumb {
-            background: rgba(255, 255, 255, 0.35);
-        }
+    #hover-tag.visible {
+      opacity: 1;
+    }
 
-        /* Corner Reticle Ticks */
-        .reticle-box {
-            position: relative;
-        }
-        .reticle-box::before, .reticle-box::after {
-            content: '';
-            position: absolute;
-            width: 6px;
-            height: 6px;
-            pointer-events: none;
-        }
-        .reticle-box::before {
-            top: -1px;
-            left: -1px;
-            border-top: 1.5px solid #FFFFFF;
-            border-left: 1.5px solid #FFFFFF;
-        }
-        .reticle-box::after {
-            bottom: -1px;
-            right: -1px;
-            border-bottom: 1.5px solid #FFFFFF;
-            border-right: 1.5px solid #FFFFFF;
-        }
+    #hover-tag .t-dot {
+      width: 5px;
+      height: 5px;
+      background: var(--crimson);
+      transform: rotate(45deg);
+      flex-shrink: 0;
+    }
 
-        /* Hide panels smoothly in Focus Loop Mode */
-        .focus-hidden {
-            opacity: 0 !important;
-            pointer-events: none !important;
-            transform: translateX(-14px);
-        }
-        .focus-hidden-right {
-            opacity: 0 !important;
-            pointer-events: none !important;
-            transform: translateX(14px);
-        }
-
-        /* Pulse dot */
-        @keyframes pulseCrimson {
-            0%, 100% { opacity: 1; transform: scale(1); }
-            50% { opacity: 0.45; transform: scale(0.8); }
-        }
-        .crimson-dot {
-            animation: pulseCrimson 2s infinite ease-in-out;
-        }
-    </style>
+    @media (max-width: 640px) {
+      .brand {
+        top: 14px;
+        left: 16px;
+      }
+      .brand-title {
+        font-size: 14px;
+      }
+      .gait-nav {
+        right: 12px;
+        gap: 6px;
+      }
+      .gait-btn {
+        width: 74px;
+        padding: 6px 8px;
+        font-size: 10px;
+      }
+    }
+  </style>
 </head>
 <body>
-    <!-- Monochrome Stipple & Vignette Overlays -->
-    <div class="stipple-overlay"></div>
-    <div class="vignette-overlay"></div>
+  <canvas id="viewport"></canvas>
 
-    <!-- 3D WebGL Canvas Container -->
-    <div id="canvas-container" class="fixed inset-0 z-0"></div>
+  <header class="brand">
+    <h1 class="brand-title">OSTEON</h1>
+    <p class="brand-sub">LOCOMOTION SIMULATOR</p>
+  </header>
 
-    <!-- Floating 3D Raycast Hover Tooltip -->
-    <div id="bone-tooltip" class="fixed z-30 pointer-events-none hidden px-2.5 py-1.5 bg-[#050507]/95 border border-white text-xs tracking-tight shadow-lg">
-        <div class="flex items-center gap-2">
-            <span class="w-1.5 h-1.5 bg-[#E11D48] inline-block rotate-45"></span>
-            <span id="tooltip-title" class="font-medium text-white">뼈 파츠</span>
-        </div>
-        <div id="tooltip-sub" class="mono text-[10px] text-white/60 mt-0.5">클릭하여 골격 조립</div>
-    </div>
+  <nav class="gait-nav" aria-label="Locomotion Modes">
+    <button class="gait-btn" data-gait="crawl"><span>Crawl</span><span class="dot"></span></button>
+    <button class="gait-btn active" data-gait="walk"><span>Walk</span><span class="dot"></span></button>
+    <button class="gait-btn" data-gait="fly"><span>Fly</span><span class="dot"></span></button>
+    <button class="gait-btn" data-gait="gallop"><span>Gallop</span><span class="dot"></span></button>
+  </nav>
 
-    <!-- Top Header & 3-Step Navigation Bar -->
-    <header class="fixed top-0 left-0 right-0 z-20 p-3 sm:p-4 flex flex-wrap items-center justify-between gap-2 pointer-events-none">
-        <!-- Brand Identity -->
-        <div class="vec-panel reticle-box px-3.5 py-2 pointer-events-auto flex items-center gap-3">
-            <div class="flex items-center gap-2">
-                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#FFFFFF" stroke-width="1.5">
-                    <polygon points="12,2 22,8 18,21 6,21 2,8" />
-                    <line x1="12" y1="2" x2="12" y2="21" />
-                    <line x1="2" y1="8" x2="22" y2="8" />
-                    <circle cx="12" cy="11" r="1.5" fill="#E11D48" stroke="none" />
-                </svg>
-                <div>
-                    <div class="flex items-center gap-2">
-                        <h1 class="mono text-sm sm:text-base font-semibold tracking-widest text-white">OSTEON</h1>
-                        <span class="text-[10px] mono px-1.5 py-0.2 border border-white/30 text-white/75">V.09</span>
-                    </div>
-                    <p class="text-[11px] text-white/65 tracking-tight">생물 이동 역학 시뮬레이터</p>
-                </div>
-            </div>
-        </div>
+  <div id="hover-tag"><span class="t-dot"></span><span id="hover-tag-text">SKULL · PREDATOR</span></div>
 
-        <!-- 3-Step Workflow Guide Pills -->
-        <nav class="vec-panel px-2 py-1.5 pointer-events-auto flex items-center gap-1 sm:gap-2 overflow-x-auto max-w-full">
-            <button id="step-btn-1" onclick="setWorkflowStep(1)" class="vec-btn active px-2.5 py-1 text-xs flex items-center gap-1.5 whitespace-nowrap">
-                <span class="mono text-[10px] opacity-75">01</span>
-                <span>뼈 무더기 선택</span>
-            </button>
-            <span class="text-white/30 mono text-xs">→</span>
-            <button id="step-btn-2" onclick="setWorkflowStep(2)" class="vec-btn px-2.5 py-1 text-xs flex items-center gap-1.5 whitespace-nowrap">
-                <span class="mono text-[10px] opacity-75">02</span>
-                <span>이동 방식 설정</span>
-            </button>
-            <span class="text-white/30 mono text-xs">→</span>
-            <button id="step-btn-3" onclick="toggleFocusLoop(true)" class="vec-btn px-2.5 py-1 text-xs flex items-center gap-1.5 whitespace-nowrap">
-                <span class="w-1.5 h-1.5 rounded-full bg-[#E11D48] crimson-dot"></span>
-                <span class="mono text-[10px] opacity-75">03</span>
-                <span>시뮬레이션 집중</span>
-            </button>
-        </nav>
+  <script>
+    (() => {
+      "use strict";
 
-        <!-- Focus Loop Exit / Quick Telemetry -->
-        <div class="vec-panel px-3 py-1.5 pointer-events-auto hidden lg:flex items-center gap-4 text-[11px] mono">
-            <div>
-                <span class="text-white/45">NODES:</span>
-                <span id="stat-nodes" class="text-white font-medium">04/04</span>
-            </div>
-            <div class="h-3 w-[1px] bg-white/20"></div>
-            <div>
-                <span class="text-white/45">GAIT:</span>
-                <span id="stat-gait" class="text-[#E11D48] font-medium">WALK</span>
-            </div>
-            <div class="h-3 w-[1px] bg-white/20"></div>
-            <div>
-                <span class="text-white/45">FREQ:</span>
-                <span id="stat-freq" class="text-white">1.20 Hz</span>
-            </div>
-        </div>
-    </header>
+      // =====================================================================
+      // 1. CONSTANTS & STATE
+      // =====================================================================
+      const BG = "#060608";
+      const WHITE = "#FFFFFF";
+      const CRIMSON = "#E11D48";
 
-    <!-- Focus Loop Mode Floating Exit Banner -->
-    <div id="focus-banner" class="fixed top-20 left-1/2 -translate-x-1/2 z-20 hidden pointer-events-auto">
-        <div class="vec-panel reticle-box px-4 py-2 flex items-center gap-4">
-            <div class="flex items-center gap-2">
-                <span class="w-2 h-2 bg-[#E11D48] rotate-45 crimson-dot"></span>
-                <span class="text-xs font-medium tracking-wide">제자리 반복 루프 관측 모드</span>
-                <span id="focus-gait-badge" class="mono text-[11px] px-1.5 py-0.5 border border-white/30 text-white/80">걸어가기</span>
-            </div>
-            <button onclick="toggleFocusLoop(false)" class="vec-btn px-3 py-1 text-xs font-medium">
-                골격 편집 복귀 [ESC]
-            </button>
-        </div>
-    </div>
+      const canvas = document.getElementById("viewport");
+      const ctx = canvas.getContext("2d", { alpha: false });
+      const humanCanvas = document.createElement("canvas");
+      const humanCtx = humanCanvas.getContext("2d");
+      const hoverTag = document.getElementById("hover-tag");
+      const hoverTagText = document.getElementById("hover-tag-text");
 
-    <!-- LEFT PANEL: STEP 1 - Specimen Tray (골격 파츠 목록) -->
-    <aside id="left-panel" class="fixed top-20 bottom-16 left-3 sm:left-4 z-20 w-64 sm:w-72 flex flex-col gap-2.5 pointer-events-none transition-all duration-300">
-        <div class="vec-panel reticle-box p-3 flex-1 flex flex-col overflow-hidden pointer-events-auto">
-            <div class="flex items-center justify-between pb-2 mb-2 border-b border-white/20">
-                <div>
-                    <span class="mono text-[10px] text-[#E11D48] tracking-widest block">STEP 01 // SPECIMENS</span>
-                    <h2 class="text-xs sm:text-sm font-semibold tracking-tight">뼈 무더기 & 골격 파츠</h2>
-                </div>
-                <span class="mono text-[10px] text-white/50">3D 클릭 가능</span>
-            </div>
+      const STATE = {
+        selected: {
+          skull: "predator",
+          spine: "truss",
+          limb: "strand",
+          tail: "whip"
+        },
+        gait: "walk",
+        showTrails: true,
+        simTime: 0,
+        groundScroll: 0,
+        hoveredSlot: null,
+        snapPulse: 0,
+        snapArc: null, // { from, life }
+        bodyY: 1.55,
+        treadSpeed: 2.6,
+        cam: {
+          // Dramatic LOWER 3/4 side-front hero viewing angle (~39° azimuth, ~15° elevation)
+          azimuth: 0.68,
+          elevation: 0.26,
+          distance: 16.2,
+          targetAzimuth: 0.68,
+          targetElevation: 0.26,
+          targetDistance: 16.2,
+          target: { x: -0.35, y: 1.85, z: 0.1 }
+        }
+      };
 
-            <p class="text-[11px] text-white/60 leading-relaxed mb-2.5">
-                바닥의 뼈 무더기를 직접 클릭하거나 아래 표본 목록에서 부위별 골격을 조합하십시오.
-            </p>
+      const SPECIMENS = [
+        // Arranged along a wide foreground semicircular arc in front of/flanking the creature
+        { cat: "skull", id: "predator", label: "SKULL · PREDATOR", angleDeg: -68, radius: 5.55 },
+        { cat: "skull", id: "stag",     label: "SKULL · STAG",     angleDeg: -56, radius: 6.45 },
+        { cat: "skull", id: "carapace", label: "SKULL · CARAPACE", angleDeg: -44, radius: 5.55 },
 
-            <!-- Scrollable Parts List -->
-            <div id="specimen-list" class="flex-1 overflow-y-auto pr-1 space-y-3">
-                <!-- Populated dynamically via JS -->
-            </div>
+        { cat: "spine", id: "truss",    label: "SPINE · TRUSS",    angleDeg: -28, radius: 6.0 },
+        { cat: "spine", id: "serpent",  label: "SPINE · SERPENT",  angleDeg: -16, radius: 6.85 },
+        { cat: "spine", id: "keel",     label: "SPINE · KEEL",     angleDeg: -4,  radius: 6.0 },
 
-            <!-- Presets & Randomize Actions -->
-            <div class="pt-2.5 mt-2 border-t border-white/20 space-y-2">
-                <div class="flex items-center justify-between">
-                    <span class="mono text-[10px] text-white/50">빠른 생체 프리셋</span>
-                    <button onclick="resetOrganism()" class="text-[10px] mono text-white/60 hover:text-[#E11D48] underline">
-                        초기화 (Reset)
-                    </button>
-                </div>
-                <div class="grid grid-cols-2 gap-1.5">
-                    <button onclick="applyPreset('wolf')" class="vec-btn px-2 py-1.5 text-[11px] text-left truncate">
-                        ▸ 늑대형 사족체
-                    </button>
-                    <button onclick="applyPreset('strandbeest')" class="vec-btn px-2 py-1.5 text-[11px] text-left truncate">
-                        ▸ 해변 보행기계
-                    </button>
-                    <button onclick="applyPreset('wyvern')" class="vec-btn px-2 py-1.5 text-[11px] text-left truncate">
-                        ▸ 익룡형 비행체
-                    </button>
-                    <button onclick="applyPreset('crawler')" class="vec-btn px-2 py-1.5 text-[11px] text-left truncate">
-                        ▸ 다족 기행체
-                    </button>
-                </div>
-                <button onclick="randomizeOrganism()" class="vec-btn w-full py-1.5 text-xs font-medium flex items-center justify-center gap-2 border-white/50">
-                    <span>⚄</span>
-                    <span>뼈 무더기 랜덤 조합</span>
-                </button>
-            </div>
-        </div>
-    </aside>
+        { cat: "limb",  id: "strand",   label: "LIMB · STRAND",    angleDeg: 8,   radius: 6.0 },
+        { cat: "limb",  id: "raptor",   label: "LIMB · RAPTOR",    angleDeg: 20,  radius: 6.85 },
+        { cat: "limb",  id: "wingsail", label: "LIMB · WINGSAIL",  angleDeg: 32,  radius: 6.0 },
 
-    <!-- RIGHT PANEL: STEP 2 - Locomotion & Kinematics Controls -->
-    <aside id="right-panel" class="fixed top-20 bottom-16 right-3 sm:right-4 z-20 w-64 sm:w-72 flex flex-col gap-2.5 pointer-events-none transition-all duration-300">
-        <!-- Gait Selector -->
-        <div class="vec-panel reticle-box p-3 pointer-events-auto">
-            <div class="pb-2 mb-2.5 border-b border-white/20">
-                <span class="mono text-[10px] text-[#E11D48] tracking-widest block">STEP 02 // LOCOMOTION</span>
-                <h2 class="text-xs sm:text-sm font-semibold tracking-tight">이동 방식 선택</h2>
-            </div>
+        { cat: "tail",  id: "whip",     label: "TAIL · WHIP",      angleDeg: 47,  radius: 5.55 },
+        { cat: "tail",  id: "fin",      label: "TAIL · FIN",       angleDeg: 59,  radius: 6.45 },
+        { cat: "tail",  id: "scythe",   label: "TAIL · SCYTHE",    angleDeg: 71,  radius: 5.55 }
+      ];
 
-            <div class="grid grid-cols-2 gap-1.5" id="gait-buttons">
-                <button data-gait="crawl" onclick="setGait('crawl')" class="vec-btn p-2 text-left flex flex-col gap-0.5">
-                    <span class="mono text-[10px] opacity-60">MODE A</span>
-                    <span class="text-xs font-semibold">기어가기</span>
-                    <span class="text-[10px] opacity-70">저자세 파동 포복</span>
-                </button>
-                <button data-gait="walk" onclick="setGait('walk')" class="vec-btn active p-2 text-left flex flex-col gap-0.5">
-                    <span class="mono text-[10px] opacity-60">MODE B</span>
-                    <span class="text-xs font-semibold">걸어가기</span>
-                    <span class="text-[10px] opacity-70">다관절 보행 주기</span>
-                </button>
-                <button data-gait="flight" onclick="setGait('flight')" class="vec-btn p-2 text-left flex flex-col gap-0.5">
-                    <span class="mono text-[10px] opacity-60">MODE C</span>
-                    <span class="text-xs font-semibold">비행하기</span>
-                    <span class="text-[10px] opacity-70">공중 부양 및 날갯짓</span>
-                </button>
-                <button data-gait="gallop" onclick="setGait('gallop')" class="vec-btn p-2 text-left flex flex-col gap-0.5">
-                    <span class="mono text-[10px] opacity-60">MODE D</span>
-                    <span class="text-xs font-semibold">질주하기</span>
-                    <span class="text-[10px] opacity-70">척추 굴곡 도약 질주</span>
-                </button>
-            </div>
-        </div>
+      const ZONES = [
+        { key: "SKULL", startDeg: -73, endDeg: -39, radius: 7.35, labelDeg: -56 },
+        { key: "SPINE", startDeg: -33, endDeg: 1,   radius: 7.65, labelDeg: -16 },
+        { key: "LIMB",  startDeg: 3,   endDeg: 37,  radius: 7.65, labelDeg: 20 },
+        { key: "TAIL",  startDeg: 42,  endDeg: 76,  radius: 7.35, labelDeg: 59 }
+      ];
 
-        <!-- Kinematic Parameters -->
-        <div class="vec-panel p-3 pointer-events-auto space-y-3">
-            <div class="flex items-center justify-between border-b border-white/20 pb-1.5">
-                <span class="text-xs font-medium">운동 역학 파라미터</span>
-                <span class="mono text-[10px] text-white/50">KINEMATICS</span>
-            </div>
+      const TRAIL_MAX = 46;
+      const trails = {
+        snout: [],
+        tailTip: [],
+        limbs: [] // array of { points: [], ticks: [] }
+      };
 
-            <!-- Speed -->
-            <div class="space-y-1">
-                <div class="flex justify-between text-[11px]">
-                    <span class="text-white/80">이동 속도 (Speed)</span>
-                    <span id="val-speed" class="mono text-white">1.2x</span>
-                </div>
-                <input id="slider-speed" type="range" min="0.2" max="2.8" step="0.05" value="1.2" class="vec-slider">
-            </div>
+      const windStreaks = [];
+      for (let i = 0; i < 28; i++) {
+        windStreaks.push({
+          x: (Math.random() - 0.5) * 11,
+          y: 0.4 + Math.random() * 4.4,
+          z: (Math.random() - 0.5) * 16,
+          len: 1.2 + Math.random() * 2.2,
+          speed: 0.75 + Math.random() * 0.75,
+          crimson: i % 8 === 0
+        });
+      }
 
-            <!-- Amplitude -->
-            <div class="space-y-1">
-                <div class="flex justify-between text-[11px]">
-                    <span class="text-white/80">움직임 진폭 (Amplitude)</span>
-                    <span id="val-amp" class="mono text-white">1.00</span>
-                </div>
-                <input id="slider-amp" type="range" min="0.3" max="1.6" step="0.05" value="1.0" class="vec-slider">
-            </div>
+      const floorHoverState = new Map();
+      SPECIMENS.forEach(s => floorHoverState.set(s.cat + ":" + s.id, 0));
 
-            <!-- Phase Lag / Elasticity -->
-            <div class="space-y-1">
-                <div class="flex justify-between text-[11px]">
-                    <span class="text-white/80">관절 탄성 (Elasticity)</span>
-                    <span id="val-elastic" class="mono text-white">0.65</span>
-                </div>
-                <input id="slider-elastic" type="range" min="0.0" max="1.5" step="0.05" value="0.65" class="vec-slider">
-            </div>
-        </div>
+      // Precompute floor world positions
+      const floorSlots = SPECIMENS.map(spec => {
+        const rad = (spec.angleDeg * Math.PI) / 180;
+        return {
+          spec,
+          rad,
+          x: Math.sin(rad) * spec.radius,
+          y: 0,
+          z: Math.cos(rad) * spec.radius - 0.35,
+          screenX: 0,
+          screenY: 0,
+          hitRadius: 34
+        };
+      });
 
-        <!-- Step 3 Trigger Card -->
-        <div class="vec-panel p-3 pointer-events-auto mt-auto">
-            <span class="mono text-[10px] text-white/50 block mb-1">STEP 03 // IN-PLACE LOOP</span>
-            <button id="btn-simulate-loop" onclick="toggleFocusLoop(true)" class="vec-btn crimson-active w-full py-2.5 px-3 text-xs font-semibold flex items-center justify-between">
-                <span>시뮬레이션 집중 모드 실행</span>
-                <span class="mono">▶ LOOP</span>
-            </button>
-        </div>
-    </aside>
+      // =====================================================================
+      // 2. ZERO-DEPENDENCY 3D MATH & CAMERA PROJECTION
+      // =====================================================================
+      const v3 = (x = 0, y = 0, z = 0) => ({ x, y, z });
+      const add = (a, b) => ({ x: a.x + b.x, y: a.y + b.y, z: a.z + b.z });
+      const sub = (a, b) => ({ x: a.x - b.x, y: a.y - b.y, z: a.z - b.z });
+      const mul = (a, s) => ({ x: a.x * s, y: a.y * s, z: a.z * s });
+      const cross = (a, b) => ({
+        x: a.y * b.z - a.z * b.y,
+        y: a.z * b.x - a.x * b.z,
+        z: a.x * b.y - a.y * b.x
+      });
+      const dot = (a, b) => a.x * b.x + a.y * b.y + a.z * b.z;
+      const norm = a => {
+        const l = Math.hypot(a.x, a.y, a.z) || 1;
+        return { x: a.x / l, y: a.y / l, z: a.z / l };
+      };
+      const lerp = (a, b, t) => a + (b - a) * t;
 
-    <!-- BOTTOM BAR: Camera Angles & Vector Rendering Modes -->
-    <footer class="fixed bottom-3 sm:bottom-4 left-3 right-3 sm:left-4 sm:right-4 z-20 flex flex-wrap items-center justify-between gap-2 pointer-events-none">
-        <!-- Camera Presets -->
-        <div class="vec-panel px-2.5 py-1.5 pointer-events-auto flex items-center gap-1.5 overflow-x-auto max-w-full">
-            <span class="mono text-[10px] text-white/50 pr-1 hidden sm:inline">VIEW:</span>
-            <button onclick="setCameraView('quarter')" class="vec-btn px-2 py-1 text-[11px]">쿼터뷰</button>
-            <button onclick="setCameraView('side')" class="vec-btn px-2 py-1 text-[11px]">측면</button>
-            <button onclick="setCameraView('top')" class="vec-btn px-2 py-1 text-[11px]">상단</button>
-            <button onclick="setCameraView('front')" class="vec-btn px-2 py-1 text-[11px]">정면</button>
-        </div>
+      function rotX(p, a) {
+        const c = Math.cos(a), s = Math.sin(a);
+        return { x: p.x, y: p.y * c - p.z * s, z: p.y * s + p.z * c };
+      }
+      function rotY(p, a) {
+        const c = Math.cos(a), s = Math.sin(a);
+        return { x: p.x * c + p.z * s, y: p.y, z: -p.x * s + p.z * c };
+      }
+      function rotZ(p, a) {
+        const c = Math.cos(a), s = Math.sin(a);
+        return { x: p.x * c - p.y * s, y: p.x * s + p.y * c, z: p.z };
+      }
 
-        <!-- Visual Shaders & Locus Trail Toggles -->
-        <div class="vec-panel px-2.5 py-1.5 pointer-events-auto flex items-center gap-1.5">
-            <button id="toggle-render-mode" onclick="toggleRenderStyle()" class="vec-btn active px-2.5 py-1 text-[11px]">
-                실루엣 벡터
-            </button>
-            <button id="toggle-trail-mode" onclick="toggleLocusTrail()" class="vec-btn active px-2.5 py-1 text-[11px] flex items-center gap-1.5">
-                <span class="w-1.5 h-1.5 bg-[#E11D48] inline-block"></span>
-                <span>궤적 표시</span>
-            </button>
-            <button id="toggle-pause" onclick="togglePause()" class="vec-btn px-2.5 py-1 text-[11px] mono">
-                ❚❚ 일시정지
-            </button>
-        </div>
-    </footer>
+      function transformPoint(p, origin, rx = 0, ry = 0, rz = 0, scale = 1) {
+        let q = { x: p.x * scale, y: p.y * scale, z: p.z * scale };
+        if (rz) q = rotZ(q, rz);
+        if (rx) q = rotX(q, rx);
+        if (ry) q = rotY(q, ry);
+        return { x: q.x + origin.x, y: q.y + origin.y, z: q.z + origin.z };
+      }
 
-    <!-- Mobile Drawer Toggles (Visible only on very small screens) -->
-    <div class="fixed bottom-16 left-3 right-3 z-20 flex justify-between sm:hidden pointer-events-none">
-        <button onclick="toggleMobilePanels('left')" class="vec-btn px-3 py-1.5 text-xs pointer-events-auto">
-            [01] 뼈 목록 토글
-        </button>
-        <button onclick="toggleMobilePanels('right')" class="vec-btn px-3 py-1.5 text-xs pointer-events-auto">
-            [02] 이동 설정 토글
-        </button>
-    </div>
+      let width = 1280;
+      let height = 720;
+      let dpr = 1;
+      let camPos = v3();
+      let camRight = v3(1, 0, 0);
+      let camUp = v3(0, 1, 0);
+      let camFwd = v3(0, 0, -1);
+      let focalLen = 900;
 
-    <!-- Main Three.js Application Module -->
-    <script type="module">
-        import * as THREE from 'https://esm.sh/three@0.160.0';
-        import { OrbitControls } from 'https://esm.sh/three@0.160.0/examples/jsm/controls/OrbitControls.js';
+      function resize() {
+        dpr = Math.min(window.devicePixelRatio || 1, 2);
+        width = window.innerWidth;
+        height = window.innerHeight;
+        canvas.width = Math.floor(width * dpr);
+        canvas.height = Math.floor(height * dpr);
+        ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+        humanCanvas.width = canvas.width;
+        humanCanvas.height = canvas.height;
+        humanCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
+        // Responsive FOV focal length
+        const fovRad = (42 * Math.PI) / 180;
+        focalLen = (height * 0.5) / Math.tan(fovRad * 0.5);
+      }
 
-        // =========================================================================
-        // 1. CATALOG & SIMULATION STATE
-        // =========================================================================
-        const PART_CATALOG = {
-            skull: {
-                categoryName: '두개골 (SKULL)',
-                items: {
-                    wolf: { id: 'wolf', name: '늑대형 두개골', desc: '예리한 송곳니와 진홍빛 안와 슬릿' },
-                    pterosaur: { id: 'pterosaur', name: '익룡형 두개골', desc: '유선형 부리와 후두부 볏 돌기' },
-                    arthropod: { id: 'arthropod', name: '갑각 두부', desc: '이중 협각과 다중 감각 촉각' }
-                }
-            },
-            torso: {
-                categoryName: '척추 및 몸통 (SPINE & TORSO)',
-                items: {
-                    serpent: { id: 'serpent', name: '유연한 사형 척추', desc: '7분절 흉추 및 유선형 늑골 아치' },
-                    strandbeest: { id: 'strandbeest', name: '얀센 트러스 프레임', desc: '기하학적 삼각 크랭크 축 골조' },
-                    ribcage: { id: 'ribcage', name: '중형 흉곽 케이지', desc: '고밀도 척추 돌기와 장갑 흉곽' }
-                }
-            },
-            limbs: {
-                categoryName: '이동 기관 (LIMBS / WINGS)',
-                items: {
-                    jansen: { id: 'jansen', name: '얀센 다관절 보행다리', desc: '6족 기하학 링크 폐곡선 보행기구' },
-                    crawler: { id: 'crawler', name: '파충류형 발톱 다리', desc: '측면 돌출형 6족 갈고리 사지' },
-                    wings: { id: 'wings', name: '골격 날개막', desc: '다관절 익지골과 반투명 벡터 피막' }
-                }
-            },
-            tail: {
-                categoryName: '꼬리 (TAIL)',
-                items: {
-                    whip: { id: 'whip', name: '채찍형 다관절 꼬리', desc: '8분절 탄성 미추 및 끝단 가시' },
-                    rudder: { id: 'rudder', name: '부채꼴 꼬리날개', desc: '삼각 방향타 피막과 균형추' }
-                }
-            }
+      function updateCameraBasis() {
+        const c = STATE.cam;
+        c.azimuth = lerp(c.azimuth, c.targetAzimuth, 0.1);
+        c.elevation = lerp(c.elevation, c.targetElevation, 0.1);
+        c.distance = lerp(c.distance, c.targetDistance, 0.1);
+
+        const ce = Math.cos(c.elevation);
+        camPos = {
+          x: c.target.x + Math.sin(c.azimuth) * ce * c.distance,
+          y: c.target.y + Math.sin(c.elevation) * c.distance,
+          z: c.target.z + Math.cos(c.azimuth) * ce * c.distance
         };
 
-        const STATE = {
-            selected: {
-                skull: 'wolf',
-                torso: 'strandbeest',
-                limbs: 'jansen',
-                tail: 'whip'
-            },
-            gait: 'walk', // 'crawl' | 'walk' | 'flight' | 'gallop'
-            speed: 1.2,
-            amplitude: 1.0,
-            elasticity: 0.65,
-            focusLoop: false,
-            xrayMode: false,
-            showTrails: true,
-            paused: false,
-            simTime: 0,
-            groundScroll: 0,
-            hoveredPileMesh: null,
-            snapFlash: 0
+        camFwd = norm(sub(c.target, camPos));
+        const worldUp = v3(0, 1, 0);
+        camRight = norm(cross(camFwd, worldUp));
+        camUp = cross(camRight, camFwd);
+      }
+
+      function project(p) {
+        const d = sub(p, camPos);
+        const z = dot(d, camFwd);
+        if (z <= 0.15) return null;
+        const x = dot(d, camRight);
+        const y = dot(d, camUp);
+        const inv = focalLen / z;
+        return {
+          x: width * 0.5 + x * inv,
+          y: height * 0.5 - y * inv,
+          z
         };
+      }
 
-        // =========================================================================
-        // 2. THREE.JS SCENE, RENDERER & MATERIALS
-        // =========================================================================
-        const container = document.getElementById('canvas-container');
-        const scene = new THREE.Scene();
-        scene.background = new THREE.Color(0x050507);
-        scene.fog = new THREE.FogExp2(0x050507, 0.032);
+      // =====================================================================
+      // 3. PAINTER'S ALGORITHM SILHOUETTE DRAW QUEUE
+      // =====================================================================
+      let drawList = [];
 
-        const camera = new THREE.PerspectiveCamera(42, window.innerWidth / window.innerHeight, 0.1, 120);
-        camera.position.set(7.8, 4.4, 8.6);
+      function pushPoly(pts3, opts = {}) {
+        const proj = [];
+        let zSum = 0;
+        for (let i = 0; i < pts3.length; i++) {
+          const p = project(pts3[i]);
+          if (!p) return;
+          proj.push(p);
+          zSum += p.z;
+        }
+        drawList.push({
+          type: "poly",
+          depth: zSum / proj.length + (opts.depthBias || 0),
+          pts: proj,
+          fill: opts.fill !== undefined ? opts.fill : BG,
+          stroke: opts.stroke !== undefined ? opts.stroke : WHITE,
+          lw: opts.lw || 1.35,
+          dash: opts.dash || null,
+          alpha: opts.alpha !== undefined ? opts.alpha : 1
+        });
+      }
 
-        const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
-        renderer.setSize(window.innerWidth, window.innerHeight);
-        renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
-        container.appendChild(renderer.domElement);
+      function pushLine(a, b, opts = {}) {
+        const pa = project(a);
+        const pb = project(b);
+        if (!pa || !pb) return;
+        drawList.push({
+          type: "line",
+          depth: (pa.z + pb.z) * 0.5 + (opts.depthBias || 0),
+          a: pa,
+          b: pb,
+          stroke: opts.stroke || WHITE,
+          lw: opts.lw || 1.15,
+          dash: opts.dash || null,
+          alpha: opts.alpha !== undefined ? opts.alpha : 1
+        });
+      }
 
-        const controls = new OrbitControls(camera, renderer.domElement);
-        controls.enableDamping = true;
-        controls.dampingFactor = 0.06;
-        controls.target.set(0, 1.3, 0);
-        controls.minDistance = 2.8;
-        controls.maxDistance = 26;
-        controls.maxPolarAngle = Math.PI * 0.56;
+      function pushJoint(p, r = 0.055, color = CRIMSON, depthBias = -0.02) {
+        const pp = project(p);
+        if (!pp) return;
+        const sr = Math.max(2.1, Math.min(7.5, (r * focalLen) / pp.z));
+        drawList.push({
+          type: "joint",
+          depth: pp.z + depthBias,
+          p: pp,
+          r: sr,
+          color
+        });
+      }
 
-        // Core Ink-Silhouette & Vector Materials
-        const inkFillMaterial = new THREE.MeshBasicMaterial({
-            color: 0x060608,
-            polygonOffset: true,
-            polygonOffsetFactor: 1,
-            polygonOffsetUnits: 1
+      function pushPolyline(pts3, opts = {}) {
+        for (let i = 0; i < pts3.length - 1; i++) {
+          pushLine(pts3[i], pts3[i + 1], opts);
+        }
+      }
+
+      // Helper: silhouette-occluded angular box
+      function pushBox(origin, rx, ry, rz, w, h, d, opts = {}) {
+        const hw = w * 0.5, hh = h * 0.5, hd = d * 0.5;
+        const corners = [
+          v3(-hw, -hh, -hd), v3(hw, -hh, -hd), v3(hw, hh, -hd), v3(-hw, hh, -hd),
+          v3(-hw, -hh,  hd), v3(hw, -hh,  hd), v3(hw, hh,  hd), v3(-hw, hh,  hd)
+        ].map(c => transformPoint(c, origin, rx, ry, rz));
+
+        const faces = [
+          [0, 1, 2, 3], [4, 5, 6, 7],
+          [0, 1, 5, 4], [2, 3, 7, 6],
+          [0, 3, 7, 4], [1, 2, 6, 5]
+        ];
+        faces.forEach(f => pushPoly([corners[f[0]], corners[f[1]], corners[f[2]], corners[f[3]]], opts));
+      }
+
+      // Helper: tapered angular bone strut with solid #060608 silhouette occlusion
+      function pushStrut(a, b, r = 0.04, opts = {}) {
+        const dir = sub(b, a);
+        const len = Math.hypot(dir.x, dir.y, dir.z);
+        if (len < 0.001) return;
+        const dNorm = mul(dir, 1 / len);
+        const up = Math.abs(dNorm.y) > 0.9 ? v3(1, 0, 0) : v3(0, 1, 0);
+        const right = norm(cross(dNorm, up));
+        const perp = norm(cross(right, dNorm));
+
+        const r1 = r;
+        const r2 = r * 0.72;
+        const aRing = [
+          add(a, mul(right, r1)),
+          add(a, mul(perp, r1)),
+          add(a, mul(right, -r1)),
+          add(a, mul(perp, -r1))
+        ];
+        const bRing = [
+          add(b, mul(right, r2)),
+          add(b, mul(perp, r2)),
+          add(b, mul(right, -r2)),
+          add(b, mul(perp, -r2))
+        ];
+
+        for (let i = 0; i < 4; i++) {
+          const ni = (i + 1) % 4;
+          pushPoly([aRing[i], aRing[ni], bRing[ni], bRing[i]], {
+            lw: opts.lw || 1.2,
+            stroke: opts.stroke || WHITE,
+            fill: opts.fill !== undefined ? opts.fill : BG
+          });
+        }
+      }
+
+      function flushDrawList() {
+        drawList.sort((a, b) => b.depth - a.depth);
+        for (let i = 0; i < drawList.length; i++) {
+          const item = drawList[i];
+          ctx.save();
+          ctx.globalAlpha = item.alpha !== undefined ? item.alpha : 1;
+
+          if (item.type === "humanLayer") {
+            ctx.setTransform(1, 0, 0, 1, 0, 0);
+            ctx.drawImage(humanCanvas, 0, 0);
+            ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+            ctx.restore();
+            continue;
+          }
+
+          if (item.type === "poly") {
+            ctx.beginPath();
+            ctx.moveTo(item.pts[0].x, item.pts[0].y);
+            for (let j = 1; j < item.pts.length; j++) {
+              ctx.lineTo(item.pts[j].x, item.pts[j].y);
+            }
+            ctx.closePath();
+            if (item.fill) {
+              ctx.fillStyle = item.fill;
+              ctx.fill();
+            }
+            if (item.stroke) {
+              ctx.strokeStyle = item.stroke;
+              ctx.lineWidth = item.lw;
+              ctx.lineJoin = "miter";
+              if (item.dash) ctx.setLineDash(item.dash);
+              ctx.stroke();
+            }
+          } else if (item.type === "line") {
+            ctx.beginPath();
+            ctx.moveTo(item.a.x, item.a.y);
+            ctx.lineTo(item.b.x, item.b.y);
+            ctx.strokeStyle = item.stroke;
+            ctx.lineWidth = item.lw;
+            ctx.lineCap = "square";
+            if (item.dash) ctx.setLineDash(item.dash);
+            ctx.stroke();
+          } else if (item.type === "joint") {
+            ctx.beginPath();
+            ctx.moveTo(item.p.x, item.p.y - item.r);
+            ctx.lineTo(item.p.x + item.r, item.p.y);
+            ctx.lineTo(item.p.x, item.p.y + item.r);
+            ctx.lineTo(item.p.x - item.r, item.p.y);
+            ctx.closePath();
+            ctx.fillStyle = item.color;
+            ctx.fill();
+          }
+
+          ctx.restore();
+        }
+      }
+
+      // =====================================================================
+      // 4. ANATOMICAL PART RENDERERS (CREATURE + MINI FLOOR SPECIMENS)
+      // =====================================================================
+      function drawSkull(type, origin, rx, ry, rz, scale, jawOpen, stroke = WHITE, dim = false) {
+        const tf = p => transformPoint(p, origin, rx, ry, rz, scale);
+        const lw = dim ? 0.95 : 1.4;
+        const fill = dim ? null : BG;
+        const pOpts = { stroke, lw, fill };
+
+        if (type === "predator") {
+          // Snarling angular wolf-like skull (inspired by stark inked silhouette)
+          pushBox(tf(v3(0, 0.08, 0.08)), rx, ry, rz, 0.64 * scale, 0.4 * scale, 0.66 * scale, pOpts);
+
+          // Upper angular snout wedge
+          const sBase = [
+            tf(v3(-0.24, 0.24, 0.34)), tf(v3(0.24, 0.24, 0.34)),
+            tf(v3(0.24, -0.06, 0.34)), tf(v3(-0.24, -0.06, 0.34))
+          ];
+          const sTip = [
+            tf(v3(-0.08, 0.14, 1.18)), tf(v3(0.08, 0.14, 1.18)),
+            tf(v3(0.08, 0.02, 1.12)), tf(v3(-0.08, 0.02, 1.12))
+          ];
+          for (let i = 0; i < 4; i++) {
+            const ni = (i + 1) % 4;
+            pushPoly([sBase[i], sBase[ni], sTip[ni], sTip[i]], pOpts);
+          }
+          pushPoly(sTip, pOpts);
+
+          // Swept wolf ears & fangs + glowing crimson eye slits
+          [-1, 1].forEach(side => {
+            pushPoly([
+              tf(v3(side * 0.16, 0.26, 0.06)),
+              tf(v3(side * 0.3, 0.24, -0.14)),
+              tf(v3(side * 0.26, 0.72, -0.18))
+            ], pOpts);
+
+            if (!dim) {
+              pushPoly([
+                tf(v3(side * 0.21, 0.16, 0.32)),
+                tf(v3(side * 0.19, 0.13, 0.56)),
+                tf(v3(side * 0.23, 0.08, 0.48)),
+                tf(v3(side * 0.24, 0.11, 0.28))
+              ], { fill: CRIMSON, stroke: CRIMSON, lw: 0.9, depthBias: -0.03 });
+            }
+
+            // Sharp fangs
+            pushPoly([
+              tf(v3(side * 0.1, 0.0, 0.96)),
+              tf(v3(side * 0.13, 0.02, 0.84)),
+              tf(v3(side * 0.11, -0.2, 0.92))
+            ], pOpts);
+          });
+
+          // Hinged snapping lower jaw
+          const jOrig = tf(v3(0, -0.08, 0.14));
+          const jRot = rx + jawOpen;
+          pushBox(
+            transformPoint(v3(0, -0.05, 0.42), jOrig, jRot, ry, rz, scale),
+            jRot, ry, rz, 0.34 * scale, 0.11 * scale, 0.84 * scale, pOpts
+          );
+          return tf(v3(0, 0.08, 1.18));
+        }
+
+        if (type === "stag") {
+          // Swept antlered/horned cranium
+          pushBox(tf(v3(0, 0.06, 0.08)), rx, ry, rz, 0.54 * scale, 0.38 * scale, 0.62 * scale, pOpts);
+          const mTip = tf(v3(0, 0.02, 1.14));
+          pushPoly([tf(v3(-0.22, 0.18, 0.34)), tf(v3(0.22, 0.18, 0.34)), mTip], pOpts);
+          pushPoly([tf(v3(-0.22, -0.08, 0.34)), tf(v3(0.22, -0.08, 0.34)), mTip], pOpts);
+          pushPoly([tf(v3(-0.22, 0.18, 0.34)), tf(v3(-0.22, -0.08, 0.34)), mTip], pOpts);
+          pushPoly([tf(v3(0.22, 0.18, 0.34)), tf(v3(0.22, -0.08, 0.34)), mTip], pOpts);
+
+          [-1, 1].forEach(side => {
+            if (!dim) {
+              pushJoint(tf(v3(side * 0.25, 0.12, 0.34)), 0.06 * scale, CRIMSON);
+            }
+            const a0 = tf(v3(side * 0.18, 0.24, -0.02));
+            const a1 = tf(v3(side * 0.54, 0.68, -0.22));
+            const a2 = tf(v3(side * 0.88, 1.16, -0.44));
+            const a3 = tf(v3(side * 0.46, 1.08, 0.1));
+            const a4 = tf(v3(side * 1.02, 0.82, -0.04));
+            pushStrut(a0, a1, 0.036 * scale, pOpts);
+            pushStrut(a1, a2, 0.026 * scale, pOpts);
+            pushStrut(a1, a3, 0.022 * scale, pOpts);
+            pushStrut(a1, a4, 0.022 * scale, pOpts);
+            if (!dim) pushJoint(a1, 0.04 * scale, CRIMSON);
+          });
+          return mTip;
+        }
+
+        // CARAPACE: low wide armored reptilian/beaked skull
+        pushBox(tf(v3(0, 0.04, 0.12)), rx, ry, rz, 0.78 * scale, 0.32 * scale, 0.72 * scale, pOpts);
+        const crestTop = tf(v3(0, 0.46, -0.42));
+        pushPoly([tf(v3(-0.32, 0.18, -0.1)), tf(v3(0.32, 0.18, -0.1)), crestTop], pOpts);
+        const beakTip = tf(v3(0, -0.06, 1.24));
+        pushPoly([tf(v3(-0.28, 0.14, 0.4)), tf(v3(0.28, 0.14, 0.4)), beakTip], pOpts);
+        pushPoly([tf(v3(-0.28, 0.14, 0.4)), tf(v3(-0.28, -0.12, 0.4)), beakTip], pOpts);
+        pushPoly([tf(v3(0.28, 0.14, 0.4)), tf(v3(0.28, -0.12, 0.4)), beakTip], pOpts);
+
+        [-1, 1].forEach(side => {
+          if (!dim) {
+            pushPoly([
+              tf(v3(side * 0.32, 0.08, 0.3)),
+              tf(v3(side * 0.31, 0.06, 0.56)),
+              tf(v3(side * 0.34, 0.02, 0.46))
+            ], { fill: CRIMSON, stroke: CRIMSON, lw: 0.9, depthBias: -0.03 });
+          }
+        });
+        return beakTip;
+      }
+
+      function drawSpineSegment(type, origin, rx, ry, rz, scale, i, count, stroke = WHITE, dim = false) {
+        const tf = p => transformPoint(p, origin, rx, ry, rz, scale);
+        const t = count > 1 ? i / (count - 1) : 0.5;
+        const arch = Math.sin(t * Math.PI * 0.85 + 0.22);
+        const pOpts = { stroke, lw: dim ? 0.9 : 1.25, fill: dim ? null : BG };
+
+        if (type === "truss") {
+          // Theo Jansen triangular cross-braced geometric spine
+          const w = (0.42 * arch + 0.2) * scale;
+          const h = (0.46 * arch + 0.18) * scale;
+          const top = tf(v3(0, h, 0));
+          const left = tf(v3(-w, -0.12, 0));
+          const right = tf(v3(w, -0.12, 0));
+          const bot = tf(v3(0, -0.36 * arch - 0.14, 0));
+
+          pushStrut(top, left, 0.03 * scale, pOpts);
+          pushStrut(top, right, 0.03 * scale, pOpts);
+          pushStrut(left, right, 0.025 * scale, pOpts);
+          pushStrut(left, bot, 0.028 * scale, pOpts);
+          pushStrut(right, bot, 0.028 * scale, pOpts);
+          pushLine(top, bot, { stroke, lw: 0.9, alpha: dim ? 0.25 : 0.72 });
+          if (!dim && i % 2 === 0) pushJoint(top, 0.042 * scale, CRIMSON);
+          return { top, left, right, bot };
+        }
+
+        if (type === "serpent") {
+          // Long sinuous segmented vertebrae with sweeping rib spikes
+          pushBox(origin, rx, ry, rz, (0.34 * arch + 0.16) * scale, (0.28 * arch + 0.14) * scale, 0.34 * scale, pOpts);
+          pushPoly([
+            tf(v3(0, 0.18, 0.12)),
+            tf(v3(0, 0.18, -0.12)),
+            tf(v3(0, 0.48 * arch + 0.22, -0.18))
+          ], pOpts);
+          if (i >= 1 && i <= count - 2) {
+            [-1, 1].forEach(side => {
+              const r1 = tf(v3(side * 0.18, 0.05, 0));
+              const r2 = tf(v3(side * (0.48 * arch + 0.18), -0.22, -0.06));
+              const r3 = tf(v3(side * (0.24 * arch + 0.1), -0.46 * arch - 0.12, 0.04));
+              pushStrut(r1, r2, 0.024 * scale, pOpts);
+              pushStrut(r2, r3, 0.02 * scale, pOpts);
+            });
+          }
+          if (!dim && i % 2 === 1) pushJoint(tf(v3(0, 0.14, 0)), 0.036 * scale, CRIMSON);
+          return { top: tf(v3(0, 0.2, 0)), left: tf(v3(-0.2, 0, 0)), right: tf(v3(0.2, 0, 0)) };
+        }
+
+        // KEEL: high arched dorsal sail/ribcage truss
+        const w = (0.46 * arch + 0.22) * scale;
+        const h = (0.42 * arch + 0.18) * scale;
+        const sailTop = tf(v3(0, h + 0.68 * arch, -0.12));
+        const base = tf(v3(0, 0.16, 0));
+        pushBox(origin, rx, ry, rz, w * 0.9, h * 0.72, 0.34 * scale, pOpts);
+        pushStrut(base, sailTop, 0.028 * scale, pOpts);
+        pushPoly([base, sailTop, tf(v3(0, 0.18, -0.46))], {
+          fill: "rgba(255,255,255,0.08)",
+          stroke,
+          lw: dim ? 0.85 : 1.1
+        });
+        if (!dim && i === 2) pushJoint(sailTop, 0.042 * scale, CRIMSON);
+        return { top: sailTop, left: tf(v3(-w * 0.5, 0, 0)), right: tf(v3(w * 0.5, 0, 0)) };
+      }
+
+      function drawTailSegment(type, origin, rx, ry, rz, scale, i, count, stroke = WHITE, dim = false) {
+        const tf = p => transformPoint(p, origin, rx, ry, rz, scale);
+        const taper = 1 - (i / Math.max(1, count)) * 0.72;
+        const pOpts = { stroke, lw: dim ? 0.85 : 1.2, fill: dim ? null : BG };
+        const end = tf(v3(0, 0, -0.34));
+
+        if (type === "whip") {
+          pushStrut(origin, end, (0.072 * taper + 0.015) * scale, pOpts);
+          if (!dim && i === count - 1) pushJoint(end, 0.045 * scale, CRIMSON);
+          return end;
+        }
+
+        if (type === "fin") {
+          pushStrut(origin, end, (0.055 * taper + 0.015) * scale, pOpts);
+          if (i >= 2) {
+            const fw = (i - 1) * 0.18;
+            pushPoly([origin, tf(v3(-fw, 0, -0.32)), tf(v3(fw, 0, -0.32))], {
+              fill: "rgba(255,255,255,0.08)",
+              stroke,
+              lw: dim ? 0.85 : 1.1
+            });
+          }
+          return end;
+        }
+
+        // SCYTHE: arched segmented scorpion/crescent stinger tail
+        pushBox(tf(v3(0, 0, -0.16)), rx, ry, rz, (0.22 * taper + 0.05) * scale, (0.16 * taper + 0.05) * scale, 0.32 * scale, pOpts);
+        if (i === count - 1) {
+          const tip = tf(v3(0, 0.42, -0.36));
+          pushPoly([tf(v3(-0.08, 0, -0.12)), tf(v3(0.08, 0, -0.12)), tip], {
+            fill: CRIMSON,
+            stroke: WHITE,
+            lw: 1.0,
+            depthBias: -0.02
+          });
+          return tip;
+        }
+        return end;
+      }
+
+      // Compute limb joints and draw them, returning world-space distal tip position
+      function drawLimb(type, hip, side, pairIdx, t, gait, stroke = WHITE, dim = false, scale = 1) {
+        const pOpts = { stroke, lw: dim ? 0.9 : 1.3, fill: dim ? null : BG };
+        const phase = pairIdx * 2.094 + (side === 1 ? 0 : Math.PI);
+        const p = t + phase;
+
+        if (type === "strand") {
+          // Multi-link triangular Strandbeest walking truss leg
+          let swing, lift, splay;
+          if (gait === "crawl") {
+            swing = Math.sin(p) * 0.62;
+            lift = Math.max(0, Math.cos(p)) * 0.22;
+            splay = side * 0.72;
+          } else if (gait === "fly") {
+            swing = -0.35 + Math.sin(t) * 0.18;
+            lift = Math.sin(t) * 0.38;
+            splay = side * (0.85 + Math.sin(t) * 0.42);
+          } else if (gait === "gallop") {
+            const gp = t + (pairIdx === 0 ? 0 : pairIdx === 1 ? 1.0 : 2.1);
+            swing = Math.sin(gp) * 0.92;
+            lift = Math.max(0, Math.cos(gp)) * 0.62;
+            splay = side * 0.36;
+          } else {
+            // Flat-bottomed Strandbeest D-curve stepping loop
+            swing = Math.sin(p) * 0.68;
+            lift = Math.max(0, Math.cos(p)) * 0.44;
+            splay = side * 0.36;
+          }
+
+          const crank = add(hip, v3(side * 0.2 * scale, -0.14 * scale + Math.sin(p) * 0.12 * scale, Math.cos(p) * 0.14 * scale));
+          const knee = add(hip, v3(splay * scale, -0.58 * scale + lift * 0.38 * scale, swing * 0.56 * scale));
+          const foot = add(hip, v3(splay * 1.15 * scale, (-1.42 * scale) + lift * scale, swing * 0.95 * scale));
+          const brace = add(hip, v3(splay * 0.55 * scale, 0.22 * scale, -swing * 0.15 * scale));
+
+          pushStrut(hip, crank, 0.025 * scale, pOpts);
+          pushStrut(hip, knee, 0.034 * scale, pOpts);
+          pushStrut(brace, knee, 0.022 * scale, pOpts);
+          pushStrut(crank, knee, 0.02 * scale, pOpts);
+          pushStrut(knee, foot, 0.032 * scale, pOpts);
+          pushStrut(crank, foot, 0.02 * scale, pOpts);
+          if (!dim) {
+            pushJoint(hip, 0.048 * scale, CRIMSON);
+            pushJoint(knee, 0.04 * scale, CRIMSON);
+          }
+          return foot;
+        }
+
+        if (type === "wingsail") {
+          // Wide ribbed geometric bat/kite membrane sail
+          let flap, sweep, fold;
+          if (gait === "fly") {
+            flap = Math.sin(t) * 1.25;
+            sweep = Math.cos(t) * 0.45;
+            fold = 1.0;
+          } else if (gait === "gallop") {
+            flap = Math.sin(p) * 0.48 - 0.3;
+            sweep = Math.cos(p) * 0.48;
+            fold = 0.62;
+          } else if (gait === "crawl") {
+            flap = -0.35 + Math.max(0, Math.cos(p)) * 0.28;
+            sweep = Math.sin(p) * 0.68;
+            fold = 0.58;
+          } else {
+            flap = -0.45 + Math.sin(p) * 0.22;
+            sweep = Math.cos(p) * 0.32;
+            fold = 0.54;
+          }
+
+          const elbow = add(hip, v3(side * 1.1 * fold * scale, flap * 0.65 * scale + 0.18 * scale, sweep * 0.4 * scale - 0.12 * scale));
+          const tip = add(elbow, v3(side * 1.65 * fold * scale, flap * 0.9 * scale + 0.08 * scale, -0.35 * scale + sweep * 0.45 * scale));
+          const rib1 = add(elbow, v3(side * 0.92 * fold * scale, flap * 0.32 * scale - 0.48 * scale, -1.05 * scale));
+          const rib2 = add(elbow, v3(side * 0.15 * fold * scale, -0.52 * scale, -1.25 * scale));
+          const rootBack = add(hip, v3(side * 0.12 * scale, -0.22 * scale, -0.95 * scale));
+
+          pushStrut(hip, elbow, 0.044 * scale, pOpts);
+          pushStrut(elbow, tip, 0.032 * scale, pOpts);
+          pushStrut(elbow, rib1, 0.02 * scale, pOpts);
+          pushStrut(elbow, rib2, 0.02 * scale, pOpts);
+
+          pushPoly([hip, elbow, rib2, rootBack], { fill: "rgba(255,255,255,0.075)", stroke, lw: 0.95 });
+          pushPoly([elbow, tip, rib1], { fill: "rgba(255,255,255,0.09)", stroke, lw: 0.95 });
+          pushPoly([elbow, rib1, rib2], { fill: "rgba(255,255,255,0.065)", stroke, lw: 0.95 });
+
+          if (!dim) {
+            pushJoint(hip, 0.048 * scale, CRIMSON);
+            pushJoint(elbow, 0.042 * scale, CRIMSON);
+          }
+          return tip;
+        }
+
+        // RAPTOR: sharp digitigrade articulated insect/predator legs
+        let swing, lift, splay;
+        if (gait === "crawl") {
+          swing = Math.sin(p) * 0.72;
+          lift = Math.max(0, Math.cos(p)) * 0.28;
+          splay = side * 0.86;
+        } else if (gait === "fly") {
+          swing = -0.5 + Math.sin(t) * 0.16;
+          lift = Math.sin(t) * 0.28;
+          splay = side * 0.52;
+        } else if (gait === "gallop") {
+          const gp = t + (pairIdx === 0 ? 0 : pairIdx === 1 ? 0.95 : 2.0);
+          swing = Math.sin(gp) * 0.96;
+          lift = Math.max(0, Math.cos(gp)) * 0.68;
+          splay = side * 0.42;
+        } else {
+          swing = Math.sin(p) * 0.7;
+          lift = Math.max(0, Math.cos(p)) * 0.42;
+          splay = side * 0.46;
+        }
+
+        const knee = add(hip, v3(splay * scale, 0.22 * scale + lift * 0.35 * scale, swing * 0.42 * scale));
+        const ankle = add(hip, v3(splay * 0.9 * scale, -0.78 * scale + lift * 0.68 * scale, swing * 0.25 * scale - 0.28 * scale));
+        const claw = add(hip, v3(splay * 0.88 * scale, -1.42 * scale + lift * scale, swing * 0.96 * scale));
+
+        pushStrut(hip, knee, 0.046 * scale, pOpts);
+        pushStrut(knee, ankle, 0.036 * scale, pOpts);
+        pushStrut(ankle, claw, 0.026 * scale, pOpts);
+        if (!dim) {
+          pushJoint(hip, 0.046 * scale, CRIMSON);
+          pushJoint(knee, 0.04 * scale, CRIMSON);
+        }
+        return claw;
+      }
+
+      // =====================================================================
+      // 5. FLOOR ZONES, TREADMILL FLOW, WIND & TRAJECTORY TRAILS
+      // =====================================================================
+      function drawFloorAndGuides(gait, dt) {
+        // Streaming measurement treadmill ticks for Crawl/Walk/Gallop
+        const speed = gait === "gallop" ? 5.6 : gait === "walk" ? 2.5 : gait === "crawl" ? 1.15 : 3.6;
+        STATE.treadSpeed = lerp(STATE.treadSpeed, speed, 0.08);
+        const tickCount = 14;
+        const span = 11.0;
+        const step = span / tickCount;
+        STATE.groundScroll = (STATE.groundScroll + dt * STATE.treadSpeed) % step;
+
+        for (let i = 0; i < tickCount; i++) {
+          const z = span * 0.5 - i * step - STATE.groundScroll - 0.4;
+          pushLine(v3(-2.3, 0.005, z), v3(2.3, 0.005, z), {
+            stroke: WHITE,
+            lw: 0.85,
+            alpha: gait === "fly" ? 0.08 : 0.16,
+            depthBias: 1.5
+          });
+        }
+
+        // Longitudinal guide rails
+        [-2.3, 0, 2.3].forEach(x => {
+          pushLine(v3(x, 0.004, -5.8), v3(x, 0.004, 4.8), {
+            stroke: WHITE,
+            lw: x === 0 ? 1.0 : 0.75,
+            alpha: x === 0 ? 0.18 : 0.08,
+            depthBias: 1.5
+          });
         });
 
-        const whiteLineMaterial = new THREE.LineBasicMaterial({
-            color: 0xffffff,
-            transparent: true,
-            opacity: 0.96
+        // Subtle dashed floor projection ring underneath creature (especially clear in Fly)
+        const shadowRingR = gait === "fly" ? 1.45 : 1.15;
+        const segs = 28;
+        const sPts = [];
+        for (let i = 0; i <= segs; i++) {
+          const a = (i / segs) * Math.PI * 2;
+          sPts.push(v3(Math.cos(a) * shadowRingR, 0.008, Math.sin(a) * shadowRingR - 0.35));
+        }
+        pushPolyline(sPts, {
+          stroke: gait === "fly" ? CRIMSON : WHITE,
+          lw: gait === "fly" ? 1.1 : 0.8,
+          dash: [5, 5],
+          alpha: gait === "fly" ? 0.48 : 0.16,
+          depthBias: 1.4
         });
 
-        const dimLineMaterial = new THREE.LineBasicMaterial({
-            color: 0xffffff,
-            transparent: true,
-            opacity: 0.35
+        // Sweeping airflow vector streamlines in Fly (and subtle speed lines in Gallop)
+        if (gait === "fly" || gait === "gallop") {
+          const ws = gait === "fly" ? 11.2 : 8.5;
+          windStreaks.forEach(w => {
+            w.z -= dt * ws * w.speed;
+            if (w.z < -7.5) {
+              w.z = 7.5;
+              w.x = (Math.random() - 0.5) * 10.5;
+              w.y = gait === "fly" ? 0.8 + Math.random() * 4.2 : 0.3 + Math.random() * 2.2;
+            }
+            pushLine(v3(w.x, w.y, w.z), v3(w.x, w.y, w.z - w.len), {
+              stroke: w.crimson ? CRIMSON : WHITE,
+              lw: w.crimson ? 1.1 : 0.9,
+              alpha: gait === "fly" ? 0.42 : 0.24
+            });
+          });
+        }
+
+        // Semicircular dashed category zone brackets on floor
+        ZONES.forEach(z => {
+          const seg = 22;
+          const pts = [];
+          for (let i = 0; i <= seg; i++) {
+            const deg = lerp(z.startDeg, z.endDeg, i / seg);
+            const rad = (deg * Math.PI) / 180;
+            pts.push(v3(Math.sin(rad) * z.radius, 0.012, Math.cos(rad) * z.radius - 0.35));
+          }
+          pushPolyline(pts, { stroke: WHITE, lw: 0.9, dash: [6, 5], alpha: 0.34, depthBias: 1.2 });
+        });
+      }
+
+      function drawBillboardLabels() {
+        // Always crisp, upright billboarded floor category labels
+        ctx.save();
+        ctx.font = '600 10px ui-monospace, "SF Mono", monospace';
+        ctx.textAlign = "center";
+        ctx.textBaseline = "middle";
+        ZONES.forEach(z => {
+          const rad = (z.labelDeg * Math.PI) / 180;
+          const p = project(v3(Math.sin(rad) * (z.radius + 0.55), 0.14, Math.cos(rad) * (z.radius + 0.55) - 0.35));
+          if (!p) return;
+          ctx.fillStyle = "rgba(255,255,255,0.64)";
+          ctx.fillText(z.key, p.x, p.y);
+        });
+        ctx.restore();
+      }
+
+      function drawFloorSpecimens(dt) {
+        floorSlots.forEach(slot => {
+          const key = slot.spec.cat + ":" + slot.spec.id;
+          const isEquipped = STATE.selected[slot.spec.cat] === slot.spec.id;
+          const isHover = STATE.hoveredSlot === slot;
+          const lift = lerp(floorHoverState.get(key) || 0, isHover ? 0.28 : 0, 0.16);
+          floorHoverState.set(key, lift);
+
+          const center = v3(slot.x, 0.015, slot.z);
+          const pCenter = project(center);
+          if (pCenter) {
+            slot.screenX = pCenter.x;
+            slot.screenY = pCenter.y - 14;
+            slot.hitRadius = Math.max(28, Math.min(48, (0.95 * focalLen) / pCenter.z));
+          }
+
+          // Floor slot ring
+          const r = isEquipped ? 0.72 : 0.64;
+          const ringPts = [];
+          for (let i = 0; i <= 24; i++) {
+            const a = (i / 24) * Math.PI * 2;
+            ringPts.push(v3(slot.x + Math.cos(a) * r, 0.018, slot.z + Math.sin(a) * r));
+          }
+          pushPolyline(ringPts, {
+            stroke: isEquipped ? CRIMSON : WHITE,
+            lw: isEquipped ? 1.55 : 0.9,
+            dash: isEquipped ? [6, 4] : null,
+            alpha: isEquipped ? 0.98 : 0.28,
+            depthBias: 1.1
+          });
+          if (isEquipped) {
+            pushJoint(v3(slot.x, 0.03, slot.z), 0.055, CRIMSON, 0.5);
+          }
+
+          // Corner targeting reticles on hover
+          if (isHover) {
+            const br = 0.82;
+            const bl = 0.24;
+            [[-1, -1], [1, -1], [1, 1], [-1, 1]].forEach(([sx, sz]) => {
+              const c = v3(slot.x + sx * br, 0.035, slot.z + sz * br);
+              pushLine(c, v3(slot.x + sx * (br - bl), 0.035, slot.z + sz * br), { stroke: CRIMSON, lw: 1.4 });
+              pushLine(c, v3(slot.x + sx * br, 0.035, slot.z + sz * (br - bl)), { stroke: CRIMSON, lw: 1.4 });
+            });
+          }
+
+          // Specimen 3D mini-sculpture angled up slightly so it's readable from low 3/4 view
+          const pos = v3(slot.x, 0.34 + lift, slot.z);
+          const stroke = isEquipped ? "rgba(255,255,255,0.42)" : WHITE;
+          if (slot.spec.cat === "skull") {
+            drawSkull(slot.spec.id, pos, -0.25, -slot.rad * 0.45, 0, 0.62, 0.08, stroke, isEquipped);
+          } else if (slot.spec.cat === "spine") {
+            for (let i = 0; i < 3; i++) {
+              drawSpineSegment(slot.spec.id, add(pos, v3(0, 0, (1 - i) * 0.32)), -0.1, 0.35, 0, 0.6, i + 1, 5, stroke, isEquipped);
+            }
+          } else if (slot.spec.cat === "limb") {
+            drawLimb(slot.spec.id, add(pos, v3(0, 0.34, 0)), 1, 0, STATE.simTime * 0.45, slot.spec.id === "wingsail" ? "fly" : "walk", stroke, isEquipped, slot.spec.id === "wingsail" ? 0.34 : 0.52);
+          } else {
+            let p = add(pos, v3(0, 0, 0.45));
+            for (let i = 0; i < 5; i++) {
+              p = drawTailSegment(slot.spec.id, p, -0.1, 0.25, 0, 0.72, i, 5, stroke, isEquipped);
+            }
+          }
         });
 
-        const crimsonMaterial = new THREE.MeshBasicMaterial({
-            color: 0xe11d48
+        // Assembly snap energy arc
+        if (STATE.snapArc && STATE.snapArc.life > 0) {
+          STATE.snapArc.life = Math.max(0, STATE.snapArc.life - dt * 2.5);
+          const to = v3(0, STATE.bodyY + 0.2, -0.35);
+          const mid = mul(add(STATE.snapArc.from, to), 0.5);
+          mid.y += 1.65;
+          const pts = [];
+          for (let i = 0; i <= 18; i++) {
+            const u = i / 18;
+            const omt = 1 - u;
+            pts.push({
+              x: omt * omt * STATE.snapArc.from.x + 2 * omt * u * mid.x + u * u * to.x,
+              y: omt * omt * STATE.snapArc.from.y + 2 * omt * u * mid.y + u * u * to.y,
+              z: omt * omt * STATE.snapArc.from.z + 2 * omt * u * mid.z + u * u * to.z
+            });
+          }
+          pushPolyline(pts, {
+            stroke: CRIMSON,
+            lw: 1.5,
+            dash: [7, 5],
+            alpha: STATE.snapArc.life
+          });
+        }
+      }
+
+      function recordAndDrawTrails(snoutPt, tailTipPt, limbTips) {
+        if (!STATE.showTrails) return;
+
+        trails.snout.push({ x: snoutPt.x, y: snoutPt.y, z: snoutPt.z });
+        if (trails.snout.length > TRAIL_MAX) trails.snout.shift();
+
+        trails.tailTip.push({ x: tailTipPt.x, y: tailTipPt.y, z: tailTipPt.z });
+        if (trails.tailTip.length > TRAIL_MAX) trails.tailTip.shift();
+
+        while (trails.limbs.length < limbTips.length) {
+          trails.limbs.push({ points: [], ticks: [] });
+        }
+
+        const isFly = STATE.gait === "fly";
+        limbTips.forEach((pt, idx) => {
+          const tData = trails.limbs[idx];
+          tData.points.push({ x: pt.x, y: pt.y, z: pt.z });
+          if (tData.points.length > TRAIL_MAX) tData.points.shift();
+
+          // Ground-contact or wing apex crimson tick markers
+          const len = tData.points.length;
+          if (len >= 3) {
+            const p0 = tData.points[len - 3];
+            const p1 = tData.points[len - 2];
+            const p2 = tData.points[len - 1];
+            const isLocalMin = p1.y <= p0.y && p1.y <= p2.y && (isFly || p1.y < 0.35);
+            const isLocalMax = isFly && p1.y >= p0.y && p1.y >= p2.y;
+            if (isLocalMin || isLocalMax) {
+              tData.ticks.push({ x: p1.x, y: p1.y, z: p1.z, life: 1.0 });
+            }
+          }
+          tData.ticks = tData.ticks.filter(tk => {
+            tk.life -= 0.02;
+            return tk.life > 0;
+          });
+
+          // Draw limb tip ribbon fading from pure white near live tip to crisp dashed wake
+          for (let i = 1; i < tData.points.length; i++) {
+            const frac = i / tData.points.length;
+            pushLine(tData.points[i - 1], tData.points[i], {
+              stroke: WHITE,
+              lw: 0.75 + frac * 1.15,
+              dash: frac < 0.65 ? [4, 4] : null,
+              alpha: 0.14 + frac * 0.78,
+              depthBias: -0.05
+            });
+          }
+
+          tData.ticks.forEach(tk => {
+            pushJoint(tk, 0.042, CRIMSON, -0.08);
+          });
         });
 
-        const crimsonLineMaterial = new THREE.LineBasicMaterial({
-            color: 0xe11d48,
-            transparent: true,
-            opacity: 0.9
-        });
+        // Subtle secondary dashed white curves for skull snout & tail tip
+        for (let i = 1; i < trails.snout.length; i++) {
+          const frac = i / trails.snout.length;
+          pushLine(trails.snout[i - 1], trails.snout[i], {
+            stroke: WHITE,
+            lw: 0.85,
+            dash: [3, 4],
+            alpha: 0.12 + frac * 0.52
+          });
+        }
+        for (let i = 1; i < trails.tailTip.length; i++) {
+          const frac = i / trails.tailTip.length;
+          pushLine(trails.tailTip[i - 1], trails.tailTip[i], {
+            stroke: WHITE,
+            lw: 0.85,
+            dash: [3, 4],
+            alpha: 0.12 + frac * 0.52
+          });
+        }
+      }
 
-        const membraneMaterial = new THREE.MeshBasicMaterial({
-            color: 0xffffff,
-            transparent: true,
-            opacity: 0.065,
-            side: THREE.DoubleSide,
-            depthWrite: false
-        });
+      // =====================================================================
+      // 6. MAIN CREATURE ASSEMBLY & PROCEDURAL LOCOMOTION LOOP
+      // =====================================================================
+      function renderCreature(dt) {
+        const gait = STATE.gait;
+        const freq = gait === "gallop" ? 6.2 : gait === "fly" ? 4.4 : gait === "walk" ? 4.2 : 2.9;
+        STATE.simTime += dt * freq;
+        const t = STATE.simTime;
 
-        // =========================================================================
-        // 3. VECTOR BONE GEOMETRY BUILDER (2D White Ink on Pitch-Black 3D Silhouette)
-        // =========================================================================
-        /**
-         * Creates a 3D mesh with a solid pitch-black inner volume that occludes lines behind it,
-         * wrapped with crisp white vector edge outlines.
-         */
-        function createVectorBone(geometry, options = {}) {
-            const {
-                edgeThreshold = 18,
-                isCrimson = false,
-                dimEdge = false,
-                addJointDot = false,
-                scale = 1
-            } = options;
+        const targetY = gait === "crawl" ? 0.68 : gait === "walk" ? 1.5 : gait === "fly" ? 2.75 : 1.62;
+        STATE.bodyY = lerp(STATE.bodyY, targetY, 0.09);
 
-            const group = new THREE.Group();
+        let bodyBob = 0;
+        let bodyPitch = 0;
+        let bodyRoll = 0;
+        let bodyX = 0;
 
-            if (!isCrimson) {
-                const fillMesh = new THREE.Mesh(geometry, inkFillMaterial);
-                fillMesh.userData.isInkFill = true;
-                group.add(fillMesh);
-            } else {
-                const eyeMesh = new THREE.Mesh(geometry, crimsonMaterial);
-                group.add(eyeMesh);
-            }
-
-            const edges = new THREE.EdgesGeometry(geometry, edgeThreshold);
-            const lineMat = isCrimson ? crimsonLineMaterial : (dimEdge ? dimLineMaterial : whiteLineMaterial);
-            const lineSegments = new THREE.LineSegments(edges, lineMat);
-            group.add(lineSegments);
-
-            if (addJointDot) {
-                const dotGeo = new THREE.OctahedronGeometry(0.055, 0);
-                const dotMesh = new THREE.Mesh(dotGeo, crimsonMaterial);
-                group.add(dotMesh);
-            }
-
-            if (scale !== 1) group.scale.setScalar(scale);
-            return group;
+        if (gait === "crawl") {
+          bodyBob = Math.sin(t * 2) * 0.04;
+          bodyX = Math.sin(t) * 0.16;
+          bodyPitch = 0.06;
+          bodyRoll = Math.sin(t) * 0.08;
+        } else if (gait === "walk") {
+          bodyBob = Math.abs(Math.sin(t)) * 0.1;
+          bodyPitch = Math.cos(t * 2) * 0.03;
+          bodyRoll = Math.sin(t) * 0.035;
+        } else if (gait === "fly") {
+          bodyBob = -Math.sin(t) * 0.3;
+          bodyPitch = -0.14 + Math.sin(t) * 0.12;
+          bodyRoll = Math.sin(t * 0.5) * 0.05;
+        } else {
+          // Fierce bounding gallop
+          bodyBob = Math.max(0, Math.sin(t)) * 0.42;
+          bodyPitch = Math.cos(t) * 0.2;
+          bodyRoll = Math.sin(t * 0.5) * 0.04;
         }
 
-        /**
-         * Helper to create a strut between two 3D points with sharp square/hexagonal profile
-         */
-        function createBoneStrut(p1, p2, radius = 0.045, options = {}) {
-            const dir = new THREE.Vector3().subVectors(p2, p1);
-            const len = dir.length();
-            const geo = new THREE.CylinderGeometry(radius * 0.85, radius, len, 4, 1);
-            geo.translate(0, len / 2, 0);
-            geo.rotateX(Math.PI / 2);
+        const spineCount = 7;
+        const spineOrigins = [];
+        const limbTips = [];
 
-            const bone = createVectorBone(geo, { edgeThreshold: 12, ...options });
-            bone.position.copy(p1);
-            bone.lookAt(p2);
-            return bone;
+        for (let i = 0; i < spineCount; i++) {
+          const p = t - i * 0.4;
+          const z = (3 - i) * 0.42 - 0.35;
+          let y = STATE.bodyY + bodyBob;
+          let x = bodyX;
+          let rx = bodyPitch;
+          let ry = 0;
+
+          if (gait === "crawl") {
+            x += Math.sin(p) * 0.12;
+            ry = Math.sin(p) * 0.18;
+          } else if (gait === "gallop") {
+            y += Math.sin(p) * 0.12;
+            rx += Math.sin(p) * 0.16;
+          } else if (gait === "fly") {
+            y += Math.sin(p) * 0.08;
+            rx += Math.sin(p) * 0.08;
+          } else {
+            ry = Math.sin(p) * 0.05;
+          }
+
+          const orig = v3(x, y, z);
+          spineOrigins.push({ orig, rx, ry });
+          drawSpineSegment(STATE.selected.spine, orig, rx, ry, bodyRoll, 1.0, i, spineCount);
         }
 
-        // =========================================================================
-        // 4. ANATOMICAL PART BUILDERS
-        // =========================================================================
-        function buildSkull(type) {
-            const root = new THREE.Group();
-
-            if (type === 'wolf') {
-                // Predatory Wolf Skull inspired by dark high-contrast vector silhouettes
-                const craniumGeo = new THREE.BoxGeometry(0.68, 0.44, 0.72);
-                const cranium = createVectorBone(craniumGeo, { edgeThreshold: 15 });
-                cranium.position.set(0, 0.08, 0.12);
-                root.add(cranium);
-
-                // Tapered Upper Snout / Muzzle
-                const snoutGeo = new THREE.ConeGeometry(0.28, 0.85, 4);
-                snoutGeo.rotateX(Math.PI / 2);
-                snoutGeo.rotateZ(Math.PI / 4);
-                const snout = createVectorBone(snoutGeo, { edgeThreshold: 15 });
-                snout.scale.set(0.85, 0.65, 1.0);
-                snout.position.set(0, 0.04, 0.75);
-                root.add(snout);
-
-                // Sharp Angular Ears (SIAMES / Predator motif)
-                [-1, 1].forEach(side => {
-                    const earGeo = new THREE.ConeGeometry(0.13, 0.48, 3);
-                    const ear = createVectorBone(earGeo, { edgeThreshold: 10 });
-                    ear.position.set(side * 0.24, 0.44, -0.05);
-                    ear.rotation.set(-0.22, side * 0.2, -side * 0.18);
-                    root.add(ear);
-
-                    // Crimson Glowing Slit Eyes
-                    const eyeGeo = new THREE.BoxGeometry(0.05, 0.07, 0.22);
-                    const eye = createVectorBone(eyeGeo, { isCrimson: true });
-                    eye.position.set(side * 0.25, 0.13, 0.42);
-                    eye.rotation.set(0.18, side * 0.24, -side * 0.15);
-                    root.add(eye);
-                });
-
-                // Upper Fangs
-                [-1, 1].forEach(side => {
-                    const fangGeo = new THREE.ConeGeometry(0.035, 0.16, 3);
-                    fangGeo.rotateX(Math.PI);
-                    const fang = createVectorBone(fangGeo, { edgeThreshold: 10 });
-                    fang.position.set(side * 0.12, -0.1, 0.96);
-                    root.add(fang);
-                });
-
-                // Articulated Lower Jaw (Mandible)
-                const jawPivot = new THREE.Group();
-                jawPivot.position.set(0, -0.08, 0.15);
-                const jawGeo = new THREE.BoxGeometry(0.36, 0.12, 0.78);
-                const jaw = createVectorBone(jawGeo, { edgeThreshold: 15 });
-                jaw.position.set(0, -0.05, 0.38);
-                jawPivot.add(jaw);
-
-                // Lower jagged teeth
-                [-1, 1].forEach(side => {
-                    const lFang = createVectorBone(new THREE.ConeGeometry(0.03, 0.13, 3), { edgeThreshold: 10 });
-                    lFang.position.set(side * 0.1, 0.04, 0.68);
-                    jawPivot.add(lFang);
-                });
-
-                root.add(jawPivot);
-                root.userData.jawPivot = jawPivot;
-
-            } else if (type === 'pterosaur') {
-                // Crested Beak Skull
-                const skullGeo = new THREE.ConeGeometry(0.32, 1.45, 4);
-                skullGeo.rotateX(Math.PI / 2);
-                skullGeo.rotateZ(Math.PI / 4);
-                const beak = createVectorBone(skullGeo, { edgeThreshold: 12 });
-                beak.scale.set(0.55, 0.72, 1.0);
-                beak.position.set(0, 0.04, 0.55);
-                root.add(beak);
-
-                // Swept-back Cranial Crest
-                const crestGeo = new THREE.ConeGeometry(0.24, 1.15, 3);
-                crestGeo.rotateX(-Math.PI * 0.36);
-                const crest = createVectorBone(crestGeo, { edgeThreshold: 12 });
-                crest.scale.set(0.35, 1.0, 1.0);
-                crest.position.set(0, 0.36, -0.35);
-                root.add(crest);
-
-                // Crimson Optical Sensors
-                [-1, 1].forEach(side => {
-                    const eye = createVectorBone(new THREE.OctahedronGeometry(0.065, 0), { isCrimson: true });
-                    eye.position.set(side * 0.15, 0.08, 0.25);
-                    root.add(eye);
-                });
-
-                const jawPivot = new THREE.Group();
-                jawPivot.position.set(0, -0.06, 0.15);
-                const lowerBeakGeo = new THREE.ConeGeometry(0.2, 1.05, 3);
-                lowerBeakGeo.rotateX(Math.PI / 2);
-                const lowerBeak = createVectorBone(lowerBeakGeo, { edgeThreshold: 12 });
-                lowerBeak.scale.set(0.55, 0.45, 1.0);
-                lowerBeak.position.set(0, -0.03, 0.52);
-                jawPivot.add(lowerBeak);
-                root.add(jawPivot);
-                root.userData.jawPivot = jawPivot;
-
-            } else {
-                // Arthropod Head with Mandibles & Antennae
-                const carapaceGeo = new THREE.OctahedronGeometry(0.45, 0);
-                const carapace = createVectorBone(carapaceGeo, { edgeThreshold: 15 });
-                carapace.scale.set(1.15, 0.65, 1.1);
-                carapace.position.set(0, 0.05, 0.22);
-                root.add(carapace);
-
-                [-1, 1].forEach(side => {
-                    // Compound crimson eye cluster
-                    const eye = createVectorBone(new THREE.BoxGeometry(0.08, 0.09, 0.18), { isCrimson: true });
-                    eye.position.set(side * 0.36, 0.1, 0.34);
-                    eye.rotation.y = side * 0.35;
-                    root.add(eye);
-
-                    // Antennae
-                    const ant1 = createBoneStrut(
-                        new THREE.Vector3(side * 0.16, 0.18, 0.55),
-                        new THREE.Vector3(side * 0.48, 0.55, 1.15),
-                        0.02
-                    );
-                    root.add(ant1);
-                });
-
-                const jawPivot = new THREE.Group();
-                jawPivot.position.set(0, -0.06, 0.48);
-                [-1, 1].forEach(side => {
-                    const pincer = createBoneStrut(
-                        new THREE.Vector3(side * 0.22, 0, 0),
-                        new THREE.Vector3(side * 0.06, -0.04, 0.46),
-                        0.045
-                    );
-                    jawPivot.add(pincer);
-                });
-                root.add(jawPivot);
-                root.userData.jawPivot = jawPivot;
-            }
-
-            return root;
-        }
-
-        function buildTorsoSegments(type) {
-            // Returns an array of 7 articulated spine segments from front (0) to rear (6)
-            const segments = [];
-            const count = 7;
-
-            for (let i = 0; i < count; i++) {
-                const seg = new THREE.Group();
-                const t = i / (count - 1); // 0 = neck/chest, 1 = pelvis
-                const archScale = Math.sin(t * Math.PI * 0.85 + 0.22);
-
-                if (type === 'serpent') {
-                    // Sleek Vertebra + Swept Ribs
-                    const vertGeo = new THREE.CylinderGeometry(0.14, 0.16, 0.38, 5);
-                    vertGeo.rotateX(Math.PI / 2);
-                    const vert = createVectorBone(vertGeo, { edgeThreshold: 15, addJointDot: i % 2 === 0 });
-                    seg.add(vert);
-
-                    // Dorsal Spine Fin
-                    const finGeo = new THREE.ConeGeometry(0.06, 0.28 * archScale + 0.12, 3);
-                    const fin = createVectorBone(finGeo, { edgeThreshold: 12 });
-                    fin.position.set(0, 0.22, 0);
-                    fin.rotation.x = -0.35;
-                    seg.add(fin);
-
-                    if (i >= 1 && i <= 5) {
-                        [-1, 1].forEach(side => {
-                            const ribW = 0.46 * archScale + 0.18;
-                            const ribH = 0.44 * archScale + 0.16;
-                            const upperRib = createBoneStrut(
-                                new THREE.Vector3(0, 0.08, 0),
-                                new THREE.Vector3(side * ribW, -0.15, -0.06),
-                                0.032
-                            );
-                            const lowerRib = createBoneStrut(
-                                new THREE.Vector3(side * ribW, -0.15, -0.06),
-                                new THREE.Vector3(side * ribW * 0.45, -ribH, 0.04),
-                                0.025
-                            );
-                            seg.add(upperRib, lowerRib);
-                        });
-                    }
-                } else if (type === 'strandbeest') {
-                    // Theo Jansen Kinetic Truss Architecture (Triangular Crank Frames & Sails)
-                    const w = 0.44 * archScale + 0.24;
-                    const h = 0.52 * archScale + 0.24;
-
-                    const topNode = new THREE.Vector3(0, h, 0);
-                    const leftNode = new THREE.Vector3(-w, -0.15, 0);
-                    const rightNode = new THREE.Vector3(w, -0.15, 0);
-                    const bottomNode = new THREE.Vector3(0, -0.28, 0);
-
-                    seg.add(
-                        createBoneStrut(topNode, leftNode, 0.032, { addJointDot: i % 2 === 0 }),
-                        createBoneStrut(topNode, rightNode, 0.032),
-                        createBoneStrut(leftNode, rightNode, 0.03),
-                        createBoneStrut(leftNode, bottomNode, 0.028),
-                        createBoneStrut(rightNode, bottomNode, 0.028),
-                        createBoneStrut(topNode, bottomNode, 0.025, { dimEdge: true })
-                    );
-
-                    // Top Kinetic Sail Mast (inspired by Strandbeest wind wings)
-                    if (i >= 1 && i <= 4) {
-                        const mastTop = new THREE.Vector3(0, h + 0.55 * archScale, -0.12);
-                        seg.add(createBoneStrut(topNode, mastTop, 0.022));
-
-                        const sailGeo = new THREE.BufferGeometry();
-                        const vertices = new Float32Array([
-                            0, h, 0,
-                            0, h + 0.55 * archScale, -0.12,
-                            0, h + 0.1, -0.42
-                        ]);
-                        sailGeo.setAttribute('position', new THREE.BufferAttribute(vertices, 3));
-                        const sailMesh = new THREE.Mesh(sailGeo, membraneMaterial);
-                        seg.add(sailMesh);
-                    }
-                } else {
-                    // Heavy Armored Ribcage
-                    const coreGeo = new THREE.BoxGeometry(0.42 * archScale + 0.22, 0.48 * archScale + 0.22, 0.36);
-                    const core = createVectorBone(coreGeo, { edgeThreshold: 15, addJointDot: i === 1 || i === 4 });
-                    seg.add(core);
-
-                    // Tall Neural Spines
-                    const spineGeo = new THREE.BoxGeometry(0.08, 0.36 * archScale + 0.14, 0.16);
-                    const spine = createVectorBone(spineGeo, { edgeThreshold: 15 });
-                    spine.position.set(0, 0.32 * archScale + 0.12, -0.04);
-                    spine.rotation.x = -0.25;
-                    seg.add(spine);
-
-                    if (i <= 4) {
-                        [-1, 1].forEach(side => {
-                            const ribGeo = new THREE.BoxGeometry(0.14, 0.58 * archScale + 0.2, 0.14);
-                            const rib = createVectorBone(ribGeo, { edgeThreshold: 15 });
-                            rib.position.set(side * (0.28 * archScale + 0.16), -0.12, 0);
-                            rib.rotation.z = side * 0.28;
-                            seg.add(rib);
-                        });
-                    }
-                }
-
-                segments.push(seg);
-            }
-
-            return segments;
-        }
-
-        function buildTailSegments(type) {
-            const count = 8;
-            const segments = [];
-
-            for (let i = 0; i < count; i++) {
-                const seg = new THREE.Group();
-                const taper = 1 - (i / count) * 0.78;
-
-                if (type === 'whip') {
-                    const geo = new THREE.ConeGeometry(0.11 * taper + 0.02, 0.36, 4);
-                    geo.rotateX(-Math.PI / 2);
-                    const bone = createVectorBone(geo, { edgeThreshold: 12, addJointDot: i === count - 1 });
-                    bone.position.z = -0.16;
-                    seg.add(bone);
-
-                    if (i % 2 === 0 && i < count - 1) {
-                        const barb = createVectorBone(new THREE.ConeGeometry(0.03, 0.16 * taper, 3), { edgeThreshold: 10 });
-                        barb.position.set(0, 0.1 * taper, -0.15);
-                        barb.rotation.x = -0.5;
-                        seg.add(barb);
-                    }
-                } else {
-                    // Fanned Rudder Tail
-                    const rod = createBoneStrut(
-                        new THREE.Vector3(0, 0, 0),
-                        new THREE.Vector3(0, 0, -0.34),
-                        0.035 * taper + 0.015
-                    );
-                    seg.add(rod);
-
-                    if (i >= 3) {
-                        const fanW = (i - 2) * 0.14;
-                        [-1, 1].forEach(side => {
-                            const finStrut = createBoneStrut(
-                                new THREE.Vector3(0, 0, -0.05),
-                                new THREE.Vector3(side * fanW, 0, -0.34),
-                                0.018
-                            );
-                            seg.add(finStrut);
-                        });
-
-                        const fanGeo = new THREE.BufferGeometry();
-                        const verts = new Float32Array([
-                            0, 0, -0.02,
-                            -fanW, 0, -0.34,
-                            fanW, 0, -0.34
-                        ]);
-                        fanGeo.setAttribute('position', new THREE.BufferAttribute(verts, 3));
-                        seg.add(new THREE.Mesh(fanGeo, membraneMaterial));
-                    }
-                }
-                segments.push(seg);
-            }
-            return segments;
-        }
-
-        /**
-         * Builds either:
-         * - Theo Jansen 6-Leg Multi-bar Geometric Linkage System ('jansen')
-         * - Splayed 6-Legged Clawed Crawler Limbs ('crawler')
-         * - Articulated Skeletal Membrane Wings + Hind Talons ('wings')
-         */
-        function buildLimbsSystem(type) {
-            const limbControllers = [];
-
-            if (type === 'jansen') {
-                // 3 pairs (6 legs) of Theo Jansen-inspired planar multi-bar linkages
-                const pairZ = [0.85, 0.0, -0.85];
-                pairZ.forEach((zPos, pairIdx) => {
-                    [-1, 1].forEach((side, sideIdx) => {
-                        const mount = new THREE.Group();
-                        mount.position.set(side * 0.34, 0.05, zPos);
-
-                        // Crank hub
-                        const hub = createVectorBone(new THREE.OctahedronGeometry(0.08, 0), { addJointDot: true });
-                        mount.add(hub);
-
-                        // Upper Triangle Truss + Crank Arm + Lower Foot Triangle
-                        const crankArm = new THREE.Group();
-                        const crankStrut = createBoneStrut(new THREE.Vector3(0, 0, 0), new THREE.Vector3(side * 0.22, -0.18, 0), 0.028);
-                        crankArm.add(crankStrut);
-                        mount.add(crankArm);
-
-                        const upperLeg = new THREE.Group();
-                        const uStrut1 = createBoneStrut(new THREE.Vector3(0, 0, 0), new THREE.Vector3(side * 0.42, -0.52, 0), 0.032, { addJointDot: true });
-                        const uStrut2 = createBoneStrut(new THREE.Vector3(0, 0.22, 0), new THREE.Vector3(side * 0.42, -0.52, 0), 0.024);
-                        upperLeg.add(uStrut1, uStrut2);
-                        mount.add(upperLeg);
-
-                        const lowerLeg = new THREE.Group();
-                        lowerLeg.position.set(side * 0.42, -0.52, 0);
-                        const lStrut1 = createBoneStrut(new THREE.Vector3(0, 0, 0), new THREE.Vector3(-side * 0.14, -0.78, 0), 0.032);
-                        const lStrut2 = createBoneStrut(new THREE.Vector3(-side * 0.24, 0.18, 0), new THREE.Vector3(-side * 0.14, -0.78, 0), 0.024);
-                        const footTip = new THREE.Object3D();
-                        footTip.position.set(-side * 0.14, -0.78, 0);
-
-                        // Foot Claw Shoe
-                        const shoe = createVectorBone(new THREE.ConeGeometry(0.06, 0.18, 3), { edgeThreshold: 12 });
-                        shoe.position.copy(footTip.position);
-                        shoe.rotation.z = side * 0.15;
-
-                        lowerLeg.add(lStrut1, lStrut2, shoe, footTip);
-                        upperLeg.add(lowerLeg);
-
-                        limbControllers.push({
-                            kind: 'jansen',
-                            mount,
-                            crankArm,
-                            upperLeg,
-                            lowerLeg,
-                            footTip,
-                            side,
-                            pairIdx,
-                            phaseOffset: (pairIdx * 2.09) + (side === 1 ? 0 : Math.PI)
-                        });
-                    });
-                });
-            } else if (type === 'crawler') {
-                // 3 pairs (6 legs) of Splayed Reptilian / Arthropod Clawed Limbs
-                const pairZ = [0.82, 0.0, -0.82];
-                pairZ.forEach((zPos, pairIdx) => {
-                    [-1, 1].forEach((side) => {
-                        const mount = new THREE.Group();
-                        mount.position.set(side * 0.32, -0.02, zPos);
-
-                        const femur = new THREE.Group();
-                        const femurBone = createBoneStrut(
-                            new THREE.Vector3(0, 0, 0),
-                            new THREE.Vector3(side * 0.68, 0.18, 0),
-                            0.048,
-                            { addJointDot: true }
-                        );
-                        femur.add(femurBone);
-                        mount.add(femur);
-
-                        const tibia = new THREE.Group();
-                        tibia.position.set(side * 0.68, 0.18, 0);
-                        const tibiaBone = createBoneStrut(
-                            new THREE.Vector3(0, 0, 0),
-                            new THREE.Vector3(side * 0.25, -0.92, 0),
-                            0.036
-                        );
-
-                        // Sharp Claw Tip
-                        const clawGeo = new THREE.ConeGeometry(0.055, 0.24, 3);
-                        clawGeo.rotateX(Math.PI);
-                        const claw = createVectorBone(clawGeo, { edgeThreshold: 12 });
-                        claw.position.set(side * 0.25, -0.96, 0);
-
-                        const footTip = new THREE.Object3D();
-                        footTip.position.set(side * 0.25, -1.04, 0);
-
-                        tibia.add(tibiaBone, claw, footTip);
-                        femur.add(tibia);
-
-                        limbControllers.push({
-                            kind: 'crawler',
-                            mount,
-                            upperLeg: femur,
-                            lowerLeg: tibia,
-                            footTip,
-                            side,
-                            pairIdx,
-                            // Tripod gait phase: alternating legs across left/right
-                            phaseOffset: ((pairIdx + (side === 1 ? 0 : 1)) % 2) * Math.PI + pairIdx * 0.45
-                        });
-                    });
-                });
-            } else {
-                // Articulated Skeletal Membrane Wings + Rear Talons
-                [-1, 1].forEach((side) => {
-                    const mount = new THREE.Group();
-                    mount.position.set(side * 0.28, 0.22, 0.55);
-
-                    // Humerus (Inner Wing Arm)
-                    const humerus = new THREE.Group();
-                    const humBone = createBoneStrut(
-                        new THREE.Vector3(0, 0, 0),
-                        new THREE.Vector3(side * 0.95, 0.25, -0.12),
-                        0.048,
-                        { addJointDot: true }
-                    );
-                    humerus.add(humBone);
-                    mount.add(humerus);
-
-                    // Radius/Ulna + Wing Fingers (Outer Wing)
-                    const forearm = new THREE.Group();
-                    forearm.position.set(side * 0.95, 0.25, -0.12);
-
-                    const leadingEdge = createBoneStrut(
-                        new THREE.Vector3(0, 0, 0),
-                        new THREE.Vector3(side * 1.45, 0.15, -0.25),
-                        0.036
-                    );
-                    const finger1 = createBoneStrut(
-                        new THREE.Vector3(0, 0, 0),
-                        new THREE.Vector3(side * 1.15, -0.05, -0.88),
-                        0.024
-                    );
-                    const finger2 = createBoneStrut(
-                        new THREE.Vector3(0, 0, 0),
-                        new THREE.Vector3(side * 0.55, -0.1, -1.15),
-                        0.022
-                    );
-
-                    // Translucent White Vector Membrane Panels
-                    const memGeo = new THREE.BufferGeometry();
-                    const verts = new Float32Array([
-                        0, 0, 0,
-                        side * 1.45, 0.15, -0.25,
-                        side * 1.15, -0.05, -0.88,
-
-                        0, 0, 0,
-                        side * 1.15, -0.05, -0.88,
-                        side * 0.55, -0.1, -1.15,
-
-                        0, 0, 0,
-                        side * 0.55, -0.1, -1.15,
-                        -side * 0.85, -0.22, -0.85
-                    ]);
-                    memGeo.setAttribute('position', new THREE.BufferAttribute(verts, 3));
-                    const memMesh = new THREE.Mesh(memGeo, membraneMaterial);
-
-                    const wingTip = new THREE.Object3D();
-                    wingTip.position.set(side * 1.45, 0.15, -0.25);
-
-                    forearm.add(leadingEdge, finger1, finger2, memMesh, wingTip);
-                    humerus.add(forearm);
-
-                    limbControllers.push({
-                        kind: 'wing',
-                        mount,
-                        upperLeg: humerus,
-                        lowerLeg: forearm,
-                        footTip: wingTip,
-                        side,
-                        pairIdx: 0,
-                        phaseOffset: 0
-                    });
-                });
-
-                // Rear Hind Legs / Talons
-                [-1, 1].forEach((side) => {
-                    const mount = new THREE.Group();
-                    mount.position.set(side * 0.26, -0.08, -0.78);
-
-                    const thigh = new THREE.Group();
-                    thigh.add(createBoneStrut(new THREE.Vector3(0, 0, 0), new THREE.Vector3(side * 0.12, -0.52, -0.22), 0.036));
-                    mount.add(thigh);
-
-                    const shin = new THREE.Group();
-                    shin.position.set(side * 0.12, -0.52, -0.22);
-                    shin.add(createBoneStrut(new THREE.Vector3(0, 0, 0), new THREE.Vector3(0, -0.55, 0.18), 0.028));
-
-                    const footTip = new THREE.Object3D();
-                    footTip.position.set(0, -0.55, 0.18);
-                    shin.add(footTip);
-                    thigh.add(shin);
-
-                    limbControllers.push({
-                        kind: 'hind_leg',
-                        mount,
-                        upperLeg: thigh,
-                        lowerLeg: shin,
-                        footTip,
-                        side,
-                        pairIdx: 1,
-                        phaseOffset: side === 1 ? 0 : Math.PI
-                    });
-                });
-            }
-
-            return limbControllers;
-        }
-
-        // =========================================================================
-        // 5. ORGANISM ASSEMBLY RIG & MOTION LOCUS TRAILS
-        // =========================================================================
-        const organismRoot = new THREE.Group();
-        scene.add(organismRoot);
-
-        let currentRig = {
-            bodyPivot: null,
-            skullGroup: null,
-            torsoSegments: [],
-            tailSegments: [],
-            limbControllers: []
-        };
-
-        // Motion Locus Trails (Real-time vector lines tracing limb tips)
-        const MAX_TRAIL_POINTS = 56;
-        const trailGroup = new THREE.Group();
-        scene.add(trailGroup);
-        let activeTrails = [];
-
-        function rebuildTrails() {
-            while (trailGroup.children.length > 0) {
-                const child = trailGroup.children[0];
-                if (child.geometry) child.geometry.dispose();
-                trailGroup.remove(child);
-            }
-            activeTrails = [];
-
-            currentRig.limbControllers.forEach((limb, idx) => {
-                const positions = new Float32Array(MAX_TRAIL_POINTS * 3);
-                const geo = new THREE.BufferGeometry();
-                geo.setAttribute('position', new THREE.BufferAttribute(positions, 3));
-                geo.setDrawRange(0, 0);
-
-                const isAccent = idx % 2 === 0;
-                const mat = new THREE.LineBasicMaterial({
-                    color: isAccent ? 0xe11d48 : 0xffffff,
-                    transparent: true,
-                    opacity: isAccent ? 0.72 : 0.42
-                });
-
-                const line = new THREE.Line(geo, mat);
-                line.frustumCulled = false;
-                trailGroup.add(line);
-
-                activeTrails.push({
-                    line,
-                    geo,
-                    target: limb.footTip,
-                    points: []
-                });
-            });
-        }
-
-        function assembleOrganism() {
-            // Clear existing organism hierarchy
-            while (organismRoot.children.length > 0) {
-                organismRoot.remove(organismRoot.children[0]);
-            }
-
-            const bodyPivot = new THREE.Group();
-            organismRoot.add(bodyPivot);
-
-            // 1. Torso Spine Segments (7 segments along Z from +1.1 to -1.1)
-            const torsoSegments = buildTorsoSegments(STATE.selected.torso);
-            const segSpacing = 0.36;
-            torsoSegments.forEach((seg, i) => {
-                seg.position.set(0, 0, (3 - i) * segSpacing);
-                bodyPivot.add(seg);
-            });
-
-            // 2. Skull attached to front-most torso segment
-            const skullGroup = buildSkull(STATE.selected.skull);
-            skullGroup.position.set(0, 0.14, 0.25);
-            torsoSegments[0].add(skullGroup);
-
-            // 3. Tail attached to rear-most torso segment
-            const tailSegments = buildTailSegments(STATE.selected.tail);
-            let parentAnchor = torsoSegments[torsoSegments.length - 1];
-            tailSegments.forEach((tSeg, i) => {
-                tSeg.position.set(0, i === 0 ? 0.04 : 0, i === 0 ? -0.2 : -0.32);
-                parentAnchor.add(tSeg);
-                parentAnchor = tSeg;
-            });
-
-            // 4. Limbs / Wings attached to torso segments
-            const limbControllers = buildLimbsSystem(STATE.selected.limbs);
-            limbControllers.forEach((limb) => {
-                // Attach to front, mid, or rear spine segments for unified wave motion
-                const attachIdx = limb.pairIdx === 0 ? 1 : (limb.pairIdx === 1 ? 3 : 5);
-                const parentSeg = torsoSegments[attachIdx];
-                // Convert Z offset relative to parentSeg
-                limb.mount.position.z = 0;
-                parentSeg.add(limb.mount);
-            });
-
-            currentRig = {
-                bodyPivot,
-                skullGroup,
-                torsoSegments,
-                tailSegments,
-                limbControllers
-            };
-
-            applyRenderStyle();
-            rebuildTrails();
-            STATE.snapFlash = 1.0;
-        }
-
-        function applyRenderStyle() {
-            organismRoot.traverse((obj) => {
-                if (obj.userData && obj.userData.isInkFill) {
-                    obj.visible = !STATE.xrayMode;
-                }
-            });
-        }
-
-        // =========================================================================
-        // 6. INTERACTIVE SCATTERED 3D BONE PILE (STEP 1)
-        // =========================================================================
-        const bonePileGroup = new THREE.Group();
-        scene.add(bonePileGroup);
-        const interactivePileRoots = [];
-
-        function buildScatteredBonePile() {
-            const specimens = [
-                { cat: 'skull', id: 'wolf', label: '늑대형 두개골', pos: [-3.4, 0.25, 2.2], rot: [0.2, 0.8, 0.35] },
-                { cat: 'skull', id: 'pterosaur', label: '익룡형 두개골', pos: [-4.1, 0.22, 0.5], rot: [-0.3, 1.4, -0.4] },
-                { cat: 'skull', id: 'arthropod', label: '갑각 두부', pos: [-2.8, 0.2, 3.3], rot: [0.4, -0.5, 0.2] },
-
-                { cat: 'torso', id: 'strandbeest', label: '얀센 트러스 프레임', pos: [3.6, 0.35, 2.1], rot: [0.6, -0.7, 0.5] },
-                { cat: 'torso', id: 'serpent', label: '유연한 사형 척추', pos: [4.2, 0.25, -0.4], rot: [0.3, 0.9, -0.6] },
-                { cat: 'torso', id: 'ribcage', label: '중형 흉곽 케이지', pos: [2.9, 0.3, 3.2], rot: [-0.5, 0.4, 0.7] },
-
-                { cat: 'limbs', id: 'jansen', label: '얀센 다관절 보행다리', pos: [-3.6, 0.28, -2.3], rot: [1.1, 0.3, 0.4] },
-                { cat: 'limbs', id: 'crawler', label: '파충류형 발톱 다리', pos: [-2.2, 0.22, -3.4], rot: [-0.9, -0.6, 0.3] },
-                { cat: 'limbs', id: 'wings', label: '골격 날개막', pos: [3.5, 0.24, -2.5], rot: [1.3, -0.4, -0.2] },
-
-                { cat: 'tail', id: 'whip', label: '채찍형 다관절 꼬리', pos: [1.8, 0.16, -3.5], rot: [0.1, 2.1, 0.2] },
-                { cat: 'tail', id: 'rudder', label: '부채꼴 꼬리날개', pos: [-0.4, 0.16, 3.7], rot: [0.2, -1.1, -0.15] }
-            ];
-
-            specimens.forEach((spec) => {
-                const holder = new THREE.Group();
-                holder.position.set(...spec.pos);
-                holder.rotation.set(...spec.rot);
-
-                let previewObj;
-                if (spec.cat === 'skull') {
-                    previewObj = buildSkull(spec.id);
-                } else if (spec.cat === 'torso') {
-                    const segs = buildTorsoSegments(spec.id);
-                    previewObj = new THREE.Group();
-                    segs.slice(1, 4).forEach((s, idx) => {
-                        s.position.z = (1 - idx) * 0.34;
-                        previewObj.add(s);
-                    });
-                } else if (spec.cat === 'limbs') {
-                    const limbs = buildLimbsSystem(spec.id);
-                    previewObj = new THREE.Group();
-                    if (limbs[0]) previewObj.add(limbs[0].mount);
-                } else {
-                    const tailSegs = buildTailSegments(spec.id);
-                    previewObj = new THREE.Group();
-                    let p = previewObj;
-                    tailSegs.slice(0, 5).forEach((ts, idx) => {
-                        ts.position.z = idx === 0 ? 0 : -0.28;
-                        p.add(ts);
-                        p = ts;
-                    });
-                }
-
-                // Invisible hit volume for effortless mouse/touch raycasting
-                const hitGeo = new THREE.SphereGeometry(0.85, 8, 8);
-                const hitMat = new THREE.MeshBasicMaterial({ visible: false });
-                const hitMesh = new THREE.Mesh(hitGeo, hitMat);
-                hitMesh.userData = {
-                    isPileItem: true,
-                    category: spec.cat,
-                    partId: spec.id,
-                    label: spec.label,
-                    holder
-                };
-
-                holder.add(previewObj, hitMesh);
-                bonePileGroup.add(holder);
-                interactivePileRoots.push(hitMesh);
-            });
-        }
-
-        // =========================================================================
-        // 7. VECTOR ENVIRONMENT: STAGE PEDESTAL, MOVING GROUND GRID, RIPPLES & WIND
-        // =========================================================================
-        const envGroup = new THREE.Group();
-        scene.add(envGroup);
-
-        // Central Assembly Pedestal Ring
-        const pedestalRingGeo = new THREE.RingGeometry(1.75, 1.78, 48);
-        pedestalRingGeo.rotateX(-Math.PI / 2);
-        const pedestalRing = new THREE.Mesh(
-            pedestalRingGeo,
-            new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.32, side: THREE.DoubleSide })
+        // Skull attached to front vertebra
+        const s0 = spineOrigins[0];
+        const jawOpen = gait === "gallop"
+          ? Math.max(0, Math.sin(t - 0.4)) * 0.34
+          : (Math.sin(t * 0.8) * 0.5 + 0.5) * 0.1;
+        const snoutPt = drawSkull(
+          STATE.selected.skull,
+          add(s0.orig, v3(0, 0.14, 0.28)),
+          -s0.rx * 0.5,
+          gait === "crawl" ? -Math.sin(t) * 0.14 : Math.sin(t * 0.5) * 0.05,
+          0,
+          1.0,
+          jawOpen
         );
-        pedestalRing.position.y = 0.005;
-        envGroup.add(pedestalRing);
 
-        // Scrolling Vector Ground Grid (Gives clear sense of forward propulsion while centered)
-        const groundLinesCount = 18;
-        const groundSpan = 16;
-        const groundTickGeo = new THREE.BufferGeometry();
-        const groundTickPositions = new Float32Array(groundLinesCount * 2 * 3);
-        groundTickGeo.setAttribute('position', new THREE.BufferAttribute(groundTickPositions, 3));
-        const groundTicks = new THREE.LineSegments(
-            groundTickGeo,
-            new THREE.LineBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.16 })
-        );
-        envGroup.add(groundTicks);
-
-        // Longitudinal guide rails on ground
-        [-2.2, -1.1, 0, 1.1, 2.2].forEach((x) => {
-            const railGeo = new THREE.BufferGeometry().setFromPoints([
-                new THREE.Vector3(x, 0.002, -8),
-                new THREE.Vector3(x, 0.002, 8)
-            ]);
-            const rail = new THREE.Line(
-                railGeo,
-                new THREE.LineBasicMaterial({ color: 0xffffff, transparent: true, opacity: x === 0 ? 0.22 : 0.09 })
-            );
-            envGroup.add(rail);
-        });
-
-        // Aerodynamic Wind Streaks for Flight Mode
-        const windCount = 26;
-        const windStreaks = [];
-        const windGroup = new THREE.Group();
-        scene.add(windGroup);
-
-        for (let i = 0; i < windCount; i++) {
-            const len = 0.8 + Math.random() * 1.8;
-            const geo = new THREE.BufferGeometry().setFromPoints([
-                new THREE.Vector3(0, 0, 0),
-                new THREE.Vector3(0, 0, -len)
-            ]);
-            const line = new THREE.Line(
-                geo,
-                new THREE.LineBasicMaterial({
-                    color: i % 5 === 0 ? 0xe11d48 : 0xffffff,
-                    transparent: true,
-                    opacity: 0.28
-                })
-            );
-            line.position.set(
-                (Math.random() - 0.5) * 9,
-                0.4 + Math.random() * 4.2,
-                (Math.random() - 0.5) * 14
-            );
-            windGroup.add(line);
-            windStreaks.push({ line, speedMul: 0.8 + Math.random() * 0.7 });
+        // Tail chain attached to rear vertebra
+        let tOrig = add(spineOrigins[spineCount - 1].orig, v3(0, 0.05, -0.22));
+        let tailTipPt = tOrig;
+        for (let i = 0; i < 8; i++) {
+          const p = t - (i + 3) * 0.42;
+          const rx = gait === "gallop" ? Math.sin(p) * 0.26 : gait === "fly" ? Math.sin(p) * 0.14 : 0.05;
+          const ry = gait === "crawl" ? Math.sin(p) * (0.2 + i * 0.035) : Math.sin(p) * 0.1;
+          tOrig = drawTailSegment(STATE.selected.tail, tOrig, rx, ry, 0, 1.0, i, 8);
+          tailTipPt = tOrig;
         }
 
-        // =========================================================================
-        // 8. PROCEDURAL KINEMATIC LOCOMOTION ENGINE (CRAWL / WALK / FLIGHT / GALLOP)
-        // =========================================================================
-        function updateLocomotion(dt) {
-            if (!currentRig.bodyPivot) return;
+        // Limbs attached to front, mid, rear vertebrae
+        const attachIdx = STATE.selected.limb === "wingsail" ? [1] : [1, 3, 5];
+        attachIdx.forEach((sIdx, pairIdx) => {
+          const sp = spineOrigins[sIdx];
+          [-1, 1].forEach(side => {
+            const hip = add(sp.orig, v3(side * 0.34, STATE.selected.limb === "wingsail" ? 0.18 : 0.0, 0));
+            const tip = drawLimb(STATE.selected.limb, hip, side, pairIdx, t, gait);
+            limbTips.push(tip);
+          });
+        });
 
-            const freq = STATE.speed * 3.8;
-            STATE.simTime += dt * freq;
-            const t = STATE.simTime;
-            const amp = STATE.amplitude;
-            const lag = STATE.elasticity;
+        recordAndDrawTrails(snoutPt, tailTipPt, limbTips);
+      }
 
-            const gait = STATE.gait;
-            const body = currentRig.bodyPivot;
-            const segs = currentRig.torsoSegments;
-            const tail = currentRig.tailSegments;
-            const limbs = currentRig.limbControllers;
+      // =====================================================================
+      // 6B. ULTRA-SIMPLE 50% OPACITY VECTOR HUMAN OWNER SILHOUETTE
+      // =====================================================================
+      function renderHumanSilhouette(gait, t) {
+        const S = 2.0; // 2× monumental owner silhouette scale
+        const base = v3(-3.35, 0, -2.65);
+        const pBase = project(base);
+        if (!pBase) return;
 
-            // 1. Base Body Posture & Center-of-Mass Trajectory
-            if (gait === 'crawl') {
-                // Low posture, sinuous S-wave lateral undulation
-                body.position.y = THREE.MathUtils.lerp(body.position.y, 0.58 + Math.sin(t * 2) * 0.03 * amp, 0.12);
-                body.rotation.x = THREE.MathUtils.lerp(body.rotation.x, 0.05, 0.1);
-                body.rotation.z = Math.sin(t) * 0.09 * amp;
-                body.position.x = Math.sin(t) * 0.12 * amp;
-            } else if (gait === 'walk') {
-                // Elevated upright stride, vertical double-frequency bobbing
-                body.position.y = THREE.MathUtils.lerp(body.position.y, 1.18 + Math.abs(Math.sin(t)) * 0.09 * amp, 0.12);
-                body.rotation.x = THREE.MathUtils.lerp(body.rotation.x, -0.03 + Math.cos(t * 2) * 0.025 * amp, 0.1);
-                body.rotation.z = Math.sin(t) * 0.04 * amp;
-                body.position.x = THREE.MathUtils.lerp(body.position.x, 0, 0.1);
-            } else if (gait === 'flight') {
-                // Airborne hover-flight, counter-pitching to downstroke power
-                const flapWave = Math.sin(t * 1.15);
-                body.position.y = THREE.MathUtils.lerp(body.position.y, 2.35 - flapWave * 0.24 * amp, 0.1);
-                body.rotation.x = THREE.MathUtils.lerp(body.rotation.x, -0.14 + flapWave * 0.12 * amp, 0.1);
-                body.rotation.z = Math.sin(t * 0.57) * 0.05 * amp;
-                body.position.x = THREE.MathUtils.lerp(body.position.x, 0, 0.1);
-            } else if (gait === 'gallop') {
-                // Predatory bounding spine flexion/extension
-                const bound = Math.sin(t * 1.45);
-                body.position.y = THREE.MathUtils.lerp(body.position.y, 1.25 + Math.max(0, bound) * 0.32 * amp, 0.15);
-                body.rotation.x = THREE.MathUtils.lerp(body.rotation.x, Math.cos(t * 1.45) * 0.18 * amp, 0.15);
-                body.rotation.z = Math.sin(t * 0.72) * 0.04 * amp;
-                body.position.x = THREE.MathUtils.lerp(body.position.x, 0, 0.1);
-            }
+        // Motion parameters synchronized with current locomotion mode
+        let freqScale = 1.0;
+        let lean = 0.05;
+        let hipH = 1.56;
+        let legSwing = 0.48;
+        let kneeBend = 0.42;
+        let armSwing = 0.42;
+        let elbowBend = 0.35;
+        let bobAmp = 0.055;
+        let flightLift = 0.0;
 
-            // 2. Articulated Spine Wave Propagation
-            segs.forEach((seg, i) => {
-                const phase = t - i * (0.38 * lag + 0.15);
-                if (gait === 'crawl') {
-                    seg.rotation.y = Math.sin(phase) * 0.16 * amp;
-                    seg.rotation.x = 0;
-                    seg.position.x = Math.sin(phase) * 0.08 * amp;
-                } else if (gait === 'walk') {
-                    seg.rotation.y = Math.sin(phase) * 0.05 * amp;
-                    seg.rotation.x = Math.cos(phase * 2) * 0.03 * amp;
-                    seg.position.x = 0;
-                } else if (gait === 'flight') {
-                    seg.rotation.x = Math.sin(phase * 1.15) * 0.07 * amp;
-                    seg.rotation.y = Math.sin(phase * 0.57) * 0.03 * amp;
-                    seg.position.x = 0;
-                } else if (gait === 'gallop') {
-                    seg.rotation.x = Math.sin(phase * 1.45) * 0.17 * amp;
-                    seg.rotation.y = 0;
-                    seg.position.x = 0;
-                }
-            });
-
-            // 3. Skull Stabilization & Predatory Jaw Snap
-            if (currentRig.skullGroup) {
-                const skull = currentRig.skullGroup;
-                skull.rotation.x = -body.rotation.x * 0.75 + Math.sin(t * 2) * 0.03;
-                skull.rotation.y = gait === 'crawl' ? -Math.sin(t) * 0.18 * amp : Math.sin(t * 0.5) * 0.06;
-
-                if (skull.userData.jawPivot) {
-                    const jawOpen = gait === 'gallop'
-                        ? Math.max(0, Math.sin(t * 1.45 - 0.5)) * 0.34 * amp
-                        : (Math.sin(t * 0.8) * 0.5 + 0.5) * 0.1;
-                    skull.userData.jawPivot.rotation.x = jawOpen;
-                }
-            }
-
-            // 4. Multi-joint Whip / Rudder Tail Elasticity
-            tail.forEach((tSeg, i) => {
-                const phase = t - (i + 3) * (0.42 * lag + 0.18);
-                if (gait === 'crawl') {
-                    tSeg.rotation.y = Math.sin(phase) * (0.22 + i * 0.03) * amp;
-                    tSeg.rotation.x = 0.04;
-                } else if (gait === 'flight') {
-                    tSeg.rotation.x = Math.sin(phase * 1.15) * (0.14 + i * 0.02) * amp;
-                    tSeg.rotation.y = Math.cos(phase * 0.57) * 0.06 * amp;
-                } else if (gait === 'gallop') {
-                    tSeg.rotation.x = Math.sin(phase * 1.45) * (0.24 + i * 0.025) * amp;
-                    tSeg.rotation.y = 0;
-                } else {
-                    tSeg.rotation.y = Math.sin(phase) * 0.11 * amp;
-                    tSeg.rotation.x = Math.cos(phase * 2) * 0.06 * amp;
-                }
-            });
-
-            // 5. Limbs & Wings Kinematics
-            limbs.forEach((limb) => {
-                const p = (gait === 'gallop' ? t * 1.45 : (gait === 'flight' ? t * 1.15 : t)) + limb.phaseOffset;
-                const s = limb.side;
-
-                if (limb.kind === 'jansen') {
-                    if (limb.crankArm) limb.crankArm.rotation.z = p * s;
-                    if (gait === 'flight') {
-                        // Tucked aerodynamic posture in flight
-                        limb.upperLeg.rotation.z = s * 0.55 + Math.sin(p) * 0.12;
-                        limb.upperLeg.rotation.x = -0.45;
-                        limb.lowerLeg.rotation.z = -s * 0.75;
-                    } else if (gait === 'crawl') {
-                        limb.upperLeg.rotation.z = s * 0.52 + Math.cos(p) * 0.18 * amp;
-                        limb.upperLeg.rotation.x = Math.sin(p) * 0.45 * amp;
-                        limb.lowerLeg.rotation.z = -s * 0.48 - Math.max(0, Math.cos(p)) * 0.25 * amp;
-                    } else if (gait === 'gallop') {
-                        const gp = t * 1.45 + limb.pairIdx * 0.85;
-                        limb.upperLeg.rotation.x = Math.sin(gp) * 0.65 * amp;
-                        limb.upperLeg.rotation.z = s * 0.12;
-                        limb.lowerLeg.rotation.x = Math.max(0, -Math.cos(gp)) * 0.55 * amp;
-                        limb.lowerLeg.rotation.z = 0;
-                    } else {
-                        // Classic Theo Jansen Cycloidal Walk Stride
-                        limb.upperLeg.rotation.x = Math.sin(p) * 0.48 * amp;
-                        limb.upperLeg.rotation.z = s * 0.08 + Math.max(0, Math.cos(p)) * 0.16 * amp;
-                        limb.lowerLeg.rotation.x = -Math.max(0, Math.cos(p)) * 0.52 * amp;
-                        limb.lowerLeg.rotation.z = -s * 0.08;
-                    }
-                } else if (limb.kind === 'crawler') {
-                    if (gait === 'flight') {
-                        limb.upperLeg.rotation.z = s * 0.35;
-                        limb.upperLeg.rotation.y = -s * 0.65;
-                        limb.lowerLeg.rotation.z = -s * 0.4;
-                    } else if (gait === 'walk' || gait === 'gallop') {
-                        const mult = gait === 'gallop' ? 1.4 : 1.0;
-                        limb.upperLeg.rotation.z = -s * 0.42 + Math.max(0, Math.cos(p)) * 0.22 * amp;
-                        limb.upperLeg.rotation.y = Math.sin(p) * 0.42 * amp * mult;
-                        limb.lowerLeg.rotation.z = s * 0.42 - Math.max(0, Math.cos(p)) * 0.25 * amp;
-                    } else {
-                        // Wide Splayed Scrambling Crawl
-                        limb.upperLeg.rotation.z = Math.max(0, Math.cos(p)) * s * 0.32 * amp;
-                        limb.upperLeg.rotation.y = Math.sin(p) * 0.56 * amp;
-                        limb.lowerLeg.rotation.z = -Math.max(0, Math.cos(p)) * s * 0.35 * amp;
-                    }
-                } else if (limb.kind === 'wing') {
-                    if (gait === 'flight') {
-                        // Figure-eight sweeping wingbeat (downstroke power + upstroke fold)
-                        const flap = Math.sin(p);
-                        const fold = Math.cos(p);
-                        limb.upperLeg.rotation.z = s * (flap * 0.68 * amp + 0.12);
-                        limb.upperLeg.rotation.y = -s * fold * 0.22 * amp;
-                        limb.lowerLeg.rotation.z = s * (Math.max(0, -flap) * 0.55 - fold * 0.28) * amp;
-                    } else if (gait === 'gallop') {
-                        // Bounding ground-assisted wing vault
-                        const vault = Math.sin(p);
-                        limb.upperLeg.rotation.z = -s * 0.45 + vault * 0.35 * amp;
-                        limb.upperLeg.rotation.y = s * Math.cos(p) * 0.38 * amp;
-                        limb.lowerLeg.rotation.z = s * 0.55;
-                    } else {
-                        // Folded quadruped wing-walking posture
-                        limb.upperLeg.rotation.z = -s * 0.62 + Math.max(0, Math.cos(p)) * s * 0.15 * amp;
-                        limb.upperLeg.rotation.y = s * Math.sin(p) * 0.36 * amp;
-                        limb.lowerLeg.rotation.z = s * 0.72;
-                    }
-                } else if (limb.kind === 'hind_leg') {
-                    if (gait === 'flight') {
-                        limb.upperLeg.rotation.x = -0.65 + Math.sin(p) * 0.1;
-                        limb.lowerLeg.rotation.x = 0.75;
-                    } else {
-                        limb.upperLeg.rotation.x = Math.sin(p) * 0.45 * amp;
-                        limb.lowerLeg.rotation.x = Math.max(0, -Math.cos(p)) * 0.5 * amp;
-                    }
-                }
-            });
-
-            // 6. Update Motion Locus Trails
-            trailGroup.visible = STATE.showTrails;
-            if (STATE.showTrails) {
-                organismRoot.updateMatrixWorld(true);
-                const worldPos = new THREE.Vector3();
-
-                activeTrails.forEach((tr) => {
-                    tr.target.getWorldPosition(worldPos);
-                    // Simulate backward advection of trail points so the loop forms a clear kinetic ribbon
-                    for (let i = 0; i < tr.points.length; i++) {
-                        tr.points[i].z -= dt * STATE.speed * (gait === 'flight' ? 3.2 : 1.8);
-                    }
-                    tr.points.unshift(worldPos.clone());
-                    if (tr.points.length > MAX_TRAIL_POINTS) {
-                        tr.points.pop();
-                    }
-
-                    const attr = tr.geo.attributes.position;
-                    for (let i = 0; i < tr.points.length; i++) {
-                        attr.setXYZ(i, tr.points[i].x, tr.points[i].y, tr.points[i].z);
-                    }
-                    attr.needsUpdate = true;
-                    tr.geo.setDrawRange(0, tr.points.length);
-                });
-            }
-
-            // 7. Update Ground Propulsion Ticks & Flight Wind Streaks
-            const isFlight = gait === 'flight';
-            groundTicks.visible = !isFlight;
-            pedestalRing.visible = !isFlight;
-            windGroup.visible = isFlight;
-
-            if (!isFlight) {
-                const groundSpeed = STATE.speed * (gait === 'gallop' ? 4.4 : (gait === 'walk' ? 2.4 : 1.3));
-                STATE.groundScroll = (STATE.groundScroll + dt * groundSpeed) % (groundSpan / groundLinesCount);
-
-                const posAttr = groundTickGeo.attributes.position;
-                const step = groundSpan / groundLinesCount;
-                for (let i = 0; i < groundLinesCount; i++) {
-                    const z = (groundSpan / 2) - i * step - STATE.groundScroll;
-                    posAttr.setXYZ(i * 2, -2.5, 0.002, z);
-                    posAttr.setXYZ(i * 2 + 1, 2.5, 0.002, z);
-                }
-                posAttr.needsUpdate = true;
-            } else {
-                const windSpeed = STATE.speed * 9.5;
-                windStreaks.forEach((w) => {
-                    w.line.position.z -= dt * windSpeed * w.speedMul;
-                    if (w.line.position.z < -7) {
-                        w.line.position.z = 7;
-                        w.line.position.x = (Math.random() - 0.5) * 9;
-                        w.line.position.y = 0.4 + Math.random() * 4.2;
-                    }
-                });
-            }
+        if (gait === "crawl") {
+          freqScale = 0.85;
+          lean = 0.03;
+          hipH = 1.57;
+          legSwing = 0.32;
+          kneeBend = 0.25;
+          armSwing = 0.24;
+          elbowBend = 0.18;
+          bobAmp = 0.03;
+        } else if (gait === "walk") {
+          freqScale = 0.92;
+          lean = 0.05;
+          hipH = 1.56;
+          legSwing = 0.5;
+          kneeBend = 0.46;
+          armSwing = 0.42;
+          elbowBend = 0.32;
+          bobAmp = 0.055;
+        } else if (gait === "fly") {
+          freqScale = 1.15;
+          lean = 0.18;
+          hipH = 1.52;
+          legSwing = 0.78;
+          kneeBend = 0.88;
+          armSwing = 0.68;
+          elbowBend = 1.12;
+          bobAmp = 0.11;
+          flightLift = 0.09;
+        } else {
+          // gallop
+          freqScale = 1.0;
+          lean = 0.28;
+          hipH = 1.48;
+          legSwing = 0.95;
+          kneeBend = 1.05;
+          armSwing = 0.85;
+          elbowBend = 1.28;
+          bobAmp = 0.15;
+          flightLift = 0.16;
         }
 
-        // =========================================================================
-        // 9. RAYCASTING & BONE PILE INTERACTION
-        // =========================================================================
-        const raycaster = new THREE.Raycaster();
-        const pointer = new THREE.Vector2();
-        const tooltipEl = document.getElementById('bone-tooltip');
-        const tooltipTitle = document.getElementById('tooltip-title');
+        const p = t * freqScale;
+        const bob = (Math.abs(Math.sin(p)) * bobAmp + (flightLift > 0 ? Math.max(0, Math.sin(p * 2)) * flightLift : 0)) * S;
+        const pelvisY = hipH * S + bob;
+        const torsoLen = 0.88 * S;
+        const shoulderY = pelvisY + Math.cos(lean) * torsoLen;
+        const shoulderZ = Math.sin(lean) * torsoLen;
+        const neckTop = add(base, v3(0, shoulderY + Math.cos(lean) * 0.18 * S, shoulderZ + Math.sin(lean) * 0.18 * S));
+        const headCenter = add(base, v3(0, shoulderY + Math.cos(lean) * 0.42 * S, shoulderZ + Math.sin(lean) * 0.42 * S));
 
-        function updatePointerCoords(clientX, clientY) {
-            pointer.x = (clientX / window.innerWidth) * 2 - 1;
-            pointer.y = -(clientY / window.innerHeight) * 2 + 1;
+        const parts = [];
+        const addCapsule = (a, b, r) => {
+          const pa = project(a);
+          const pb = project(b);
+          if (!pa || !pb) return;
+          parts.push({
+            kind: "cap",
+            depth: (pa.z + pb.z) * 0.5,
+            a: pa,
+            b: pb,
+            w: Math.max(2, (r * 2 * focalLen) / ((pa.z + pb.z) * 0.5))
+          });
+        };
+
+        // Torso & pelvis
+        addCapsule(add(base, v3(0, pelvisY, 0)), add(base, v3(0, shoulderY, shoulderZ)), 0.19 * S);
+        // Neck
+        addCapsule(add(base, v3(0, shoulderY, shoulderZ)), neckTop, 0.085 * S);
+
+        // Head
+        const pHead = project(headCenter);
+        if (pHead) {
+          parts.push({
+            kind: "head",
+            depth: pHead.z,
+            p: pHead,
+            r: Math.max(3, (0.21 * S * focalLen) / pHead.z)
+          });
         }
 
-        window.addEventListener('pointermove', (e) => {
-            if (STATE.focusLoop) {
-                tooltipEl.classList.add('hidden');
-                return;
-            }
-            updatePointerCoords(e.clientX, e.clientY);
-            raycaster.setFromCamera(pointer, camera);
+        // Limbs (opposite arm/leg swing)
+        [-1, 1].forEach(side => {
+          const phase = side === 1 ? p : p + Math.PI;
+          const thighA = Math.sin(phase) * legSwing + lean * 0.45;
+          const shinBend = Math.max(0.08, (Math.sin(phase - 0.7) * 0.5 + 0.5) * kneeBend);
+          const shinA = thighA - shinBend;
 
-            const intersects = raycaster.intersectObjects(interactivePileRoots, false);
-            if (intersects.length > 0) {
-                const hit = intersects[0].object;
-                STATE.hoveredPileMesh = hit;
-                document.body.style.cursor = 'pointer';
-                tooltipTitle.textContent = hit.userData.label;
-                tooltipEl.style.left = `${e.clientX + 14}px`;
-                tooltipEl.style.top = `${e.clientY + 14}px`;
-                tooltipEl.classList.remove('hidden');
-            } else {
-                STATE.hoveredPileMesh = null;
-                document.body.style.cursor = 'default';
-                tooltipEl.classList.add('hidden');
-            }
+          const hip = add(base, v3(side * 0.15 * S, pelvisY, 0));
+          const knee = add(hip, v3(0, -Math.cos(thighA) * 0.78 * S, Math.sin(thighA) * 0.78 * S));
+          const foot = add(knee, v3(0, -Math.cos(shinA) * 0.76 * S, Math.sin(shinA) * 0.76 * S));
+          addCapsule(hip, knee, 0.095 * S);
+          addCapsule(knee, foot, 0.075 * S);
+
+          const aPhase = phase + Math.PI;
+          const uArmA = Math.sin(aPhase) * armSwing - lean * 0.2;
+          const fArmBend = elbowBend + Math.max(0, Math.sin(aPhase + 0.5)) * 0.35;
+          const fArmA = uArmA + fArmBend;
+
+          const sh = add(base, v3(side * 0.28 * S, shoulderY - 0.04 * S, shoulderZ));
+          const elbow = add(sh, v3(0, -Math.cos(uArmA) * 0.48 * S, Math.sin(uArmA) * 0.48 * S));
+          const hand = add(elbow, v3(0, -Math.cos(fArmA) * 0.44 * S, Math.sin(fArmA) * 0.44 * S));
+          addCapsule(sh, elbow, 0.068 * S);
+          addCapsule(elbow, hand, 0.054 * S);
         });
 
-        let pointerDownPos = { x: 0, y: 0 };
-        window.addEventListener('pointerdown', (e) => {
-            pointerDownPos = { x: e.clientX, y: e.clientY };
-        });
+        // Draw onto offscreen canvas: first white outline pass, then solid BG fill pass
+        // to cleanly merge overlapping joints into one crisp minimalist vector silhouette
+        humanCtx.clearRect(0, 0, width, height);
+        humanCtx.lineCap = "round";
+        humanCtx.lineJoin = "round";
 
-        window.addEventListener('pointerup', (e) => {
-            const dist = Math.hypot(e.clientX - pointerDownPos.x, e.clientY - pointerDownPos.y);
-            if (dist > 6 || STATE.focusLoop) return; // Ignore orbit drag
-
-            updatePointerCoords(e.clientX, e.clientY);
-            raycaster.setFromCamera(pointer, camera);
-            const intersects = raycaster.intersectObjects(interactivePileRoots, false);
-            if (intersects.length > 0) {
-                const { category, partId } = intersects[0].object.userData;
-                selectPart(category, partId);
-            }
-        });
-
-        // =========================================================================
-        // 10. UI RENDERING & GLOBAL WINDOW CONTROLS
-        // =========================================================================
-        function renderSpecimenUI() {
-            const listEl = document.getElementById('specimen-list');
-            listEl.innerHTML = '';
-
-            Object.entries(PART_CATALOG).forEach(([catKey, catData]) => {
-                const section = document.createElement('div');
-                section.className = 'space-y-1';
-
-                const header = document.createElement('div');
-                header.className = 'mono text-[10px] text-white/50 tracking-wider pt-1';
-                header.textContent = catData.categoryName;
-                section.appendChild(header);
-
-                Object.values(catData.items).forEach((item) => {
-                    const isSelected = STATE.selected[catKey] === item.id;
-                    const btn = document.createElement('button');
-                    btn.className = `vec-btn w-full px-2.5 py-1.5 text-left flex items-center justify-between gap-2 ${isSelected ? 'crimson-active' : ''}`;
-                    btn.onclick = () => selectPart(catKey, item.id);
-
-                    btn.innerHTML = `
-                        <div class="min-w-0">
-                            <div class="text-xs font-medium truncate flex items-center gap-1.5">
-                                <span class="w-1.5 h-1.5 ${isSelected ? 'bg-[#E11D48] rotate-45' : 'border border-white/40'} inline-block shrink-0"></span>
-                                <span>${item.name}</span>
-                            </div>
-                            <div class="text-[10px] text-white/55 truncate pl-3">${item.desc}</div>
-                        </div>
-                        <span class="mono text-[10px] ${isSelected ? 'text-[#E11D48]' : 'text-white/30'}">${isSelected ? 'ON' : '+'}</span>
-                    `;
-                    section.appendChild(btn);
-                });
-
-                listEl.appendChild(section);
-            });
+        // Pass 1: White outer silhouette stroke
+        humanCtx.strokeStyle = WHITE;
+        humanCtx.fillStyle = WHITE;
+        for (let i = 0; i < parts.length; i++) {
+          const pt = parts[i];
+          if (pt.kind === "cap") {
+            humanCtx.lineWidth = pt.w + 2.8;
+            humanCtx.beginPath();
+            humanCtx.moveTo(pt.a.x, pt.a.y);
+            humanCtx.lineTo(pt.b.x, pt.b.y);
+            humanCtx.stroke();
+          } else {
+            humanCtx.beginPath();
+            humanCtx.arc(pt.p.x, pt.p.y, pt.r + 1.4, 0, Math.PI * 2);
+            humanCtx.fill();
+          }
         }
 
-        window.selectPart = function(category, partId) {
-            STATE.selected[category] = partId;
-            // Automatically switch to flight if wings are selected and currently crawling
-            if (category === 'limbs' && partId === 'wings' && STATE.gait === 'crawl') {
-                window.setGait('flight');
-            }
-            renderSpecimenUI();
-            assembleOrganism();
-        };
-
-        window.setGait = function(gait) {
-            STATE.gait = gait;
-            const gaitLabels = {
-                crawl: '기어가기',
-                walk: '걸어가기',
-                flight: '비행하기',
-                gallop: '질주하기'
-            };
-
-            document.querySelectorAll('#gait-buttons button').forEach((btn) => {
-                btn.classList.toggle('active', btn.dataset.gait === gait);
-            });
-
-            document.getElementById('stat-gait').textContent = gait.toUpperCase();
-            document.getElementById('focus-gait-badge').textContent = gaitLabels[gait] || gait;
-            activeTrails.forEach((tr) => { tr.points = []; });
-        };
-
-        window.applyPreset = function(presetName) {
-            if (presetName === 'wolf') {
-                STATE.selected = { skull: 'wolf', torso: 'ribcage', limbs: 'crawler', tail: 'whip' };
-                window.setGait('gallop');
-            } else if (presetName === 'strandbeest') {
-                STATE.selected = { skull: 'arthropod', torso: 'strandbeest', limbs: 'jansen', tail: 'rudder' };
-                window.setGait('walk');
-            } else if (presetName === 'wyvern') {
-                STATE.selected = { skull: 'pterosaur', torso: 'serpent', limbs: 'wings', tail: 'rudder' };
-                window.setGait('flight');
-            } else if (presetName === 'crawler') {
-                STATE.selected = { skull: 'arthropod', torso: 'serpent', limbs: 'crawler', tail: 'whip' };
-                window.setGait('crawl');
-            }
-            renderSpecimenUI();
-            assembleOrganism();
-        };
-
-        window.randomizeOrganism = function() {
-            const pick = (obj) => {
-                const keys = Object.keys(obj);
-                return keys[Math.floor(Math.random() * keys.length)];
-            };
-            STATE.selected = {
-                skull: pick(PART_CATALOG.skull.items),
-                torso: pick(PART_CATALOG.torso.items),
-                limbs: pick(PART_CATALOG.limbs.items),
-                tail: pick(PART_CATALOG.tail.items)
-            };
-            const gaits = ['crawl', 'walk', 'flight', 'gallop'];
-            window.setGait(gaits[Math.floor(Math.random() * gaits.length)]);
-            renderSpecimenUI();
-            assembleOrganism();
-        };
-
-        window.resetOrganism = function() {
-            STATE.selected = { skull: 'wolf', torso: 'strandbeest', limbs: 'jansen', tail: 'whip' };
-            STATE.speed = 1.2;
-            STATE.amplitude = 1.0;
-            STATE.elasticity = 0.65;
-            document.getElementById('slider-speed').value = 1.2;
-            document.getElementById('slider-amp').value = 1.0;
-            document.getElementById('slider-elastic').value = 0.65;
-            updateSliderLabels();
-            window.setGait('walk');
-            renderSpecimenUI();
-            assembleOrganism();
-        };
-
-        window.setWorkflowStep = function(step) {
-            if (STATE.focusLoop) window.toggleFocusLoop(false);
-            document.getElementById('step-btn-1').classList.toggle('active', step === 1);
-            document.getElementById('step-btn-2').classList.toggle('active', step === 2);
-            document.getElementById('step-btn-3').classList.remove('active');
-        };
-
-        let targetCameraPos = null;
-        let targetControlsLookAt = null;
-
-        window.toggleFocusLoop = function(enable) {
-            STATE.focusLoop = enable;
-            const leftPanel = document.getElementById('left-panel');
-            const rightPanel = document.getElementById('right-panel');
-            const focusBanner = document.getElementById('focus-banner');
-
-            leftPanel.classList.toggle('focus-hidden', enable);
-            rightPanel.classList.toggle('focus-hidden-right', enable);
-            focusBanner.classList.toggle('hidden', !enable);
-
-            document.getElementById('step-btn-1').classList.toggle('active', !enable);
-            document.getElementById('step-btn-2').classList.remove('active');
-            document.getElementById('step-btn-3').classList.toggle('active', enable);
-
-            if (enable) {
-                tooltipEl.classList.add('hidden');
-                targetCameraPos = new THREE.Vector3(5.6, 2.7, 5.8);
-                targetControlsLookAt = new THREE.Vector3(0, STATE.gait === 'flight' ? 2.1 : 1.1, 0);
-            } else {
-                targetCameraPos = new THREE.Vector3(7.8, 4.4, 8.6);
-                targetControlsLookAt = new THREE.Vector3(0, 1.3, 0);
-            }
-        };
-
-        window.setCameraView = function(view) {
-            const yCenter = STATE.gait === 'flight' ? 2.1 : 1.15;
-            targetControlsLookAt = new THREE.Vector3(0, yCenter, 0);
-            if (view === 'quarter') {
-                targetCameraPos = new THREE.Vector3(6.8, yCenter + 2.4, 7.2);
-            } else if (view === 'side') {
-                targetCameraPos = new THREE.Vector3(8.5, yCenter + 0.4, 0.01);
-            } else if (view === 'top') {
-                targetCameraPos = new THREE.Vector3(0.01, 9.8, 0.2);
-            } else if (view === 'front') {
-                targetCameraPos = new THREE.Vector3(0.01, yCenter + 0.6, 8.2);
-            }
-        };
-
-        window.toggleRenderStyle = function() {
-            STATE.xrayMode = !STATE.xrayMode;
-            const btn = document.getElementById('toggle-render-mode');
-            btn.textContent = STATE.xrayMode ? '투시 와이어프레임' : '실루엣 벡터';
-            btn.classList.toggle('active', !STATE.xrayMode);
-            applyRenderStyle();
-        };
-
-        window.toggleLocusTrail = function() {
-            STATE.showTrails = !STATE.showTrails;
-            const btn = document.getElementById('toggle-trail-mode');
-            btn.classList.toggle('active', STATE.showTrails);
-            if (!STATE.showTrails) {
-                activeTrails.forEach((tr) => { tr.points = []; });
-            }
-        };
-
-        window.togglePause = function() {
-            STATE.paused = !STATE.paused;
-            const btn = document.getElementById('toggle-pause');
-            btn.textContent = STATE.paused ? '▶ 재생' : '❚❚ 일시정지';
-            btn.classList.toggle('crimson-active', STATE.paused);
-        };
-
-        window.toggleMobilePanels = function(side) {
-            if (side === 'left') {
-                document.getElementById('left-panel').classList.toggle('focus-hidden');
-            } else {
-                document.getElementById('right-panel').classList.toggle('focus-hidden-right');
-            }
-        };
-
-        function updateSliderLabels() {
-            document.getElementById('val-speed').textContent = `${STATE.speed.toFixed(1)}x`;
-            document.getElementById('val-amp').textContent = STATE.amplitude.toFixed(2);
-            document.getElementById('val-elastic').textContent = STATE.elasticity.toFixed(2);
-            document.getElementById('stat-freq').textContent = `${(STATE.speed * 1.0).toFixed(2)} Hz`;
+        // Pass 2: Solid #060608 interior fill to erase internal seams
+        humanCtx.strokeStyle = BG;
+        humanCtx.fillStyle = BG;
+        for (let i = 0; i < parts.length; i++) {
+          const pt = parts[i];
+          if (pt.kind === "cap") {
+            humanCtx.lineWidth = pt.w;
+            humanCtx.beginPath();
+            humanCtx.moveTo(pt.a.x, pt.a.y);
+            humanCtx.lineTo(pt.b.x, pt.b.y);
+            humanCtx.stroke();
+          } else {
+            humanCtx.beginPath();
+            humanCtx.arc(pt.p.x, pt.p.y, pt.r, 0, Math.PI * 2);
+            humanCtx.fill();
+          }
         }
 
-        document.getElementById('slider-speed').addEventListener('input', (e) => {
-            STATE.speed = parseFloat(e.target.value);
-            updateSliderLabels();
+        drawList.push({
+          type: "humanLayer",
+          depth: pBase.z,
+          alpha: 0.5
         });
-        document.getElementById('slider-amp').addEventListener('input', (e) => {
-            STATE.amplitude = parseFloat(e.target.value);
-            updateSliderLabels();
-        });
-        document.getElementById('slider-elastic').addEventListener('input', (e) => {
-            STATE.elasticity = parseFloat(e.target.value);
-            updateSliderLabels();
-        });
+      }
 
-        window.addEventListener('keydown', (e) => {
-            if (e.key === 'Escape' && STATE.focusLoop) {
-                window.toggleFocusLoop(false);
-            } else if (e.code === 'Space') {
-                e.preventDefault();
-                window.togglePause();
-            }
-        });
+      // =====================================================================
+      // 7. INPUT: ORBIT, ZOOM, FLOOR BONE PICKING & KEYBOARD 'T'
+      // =====================================================================
+      let isDragging = false;
+      let dragStart = { x: 0, y: 0 };
+      let lastPtr = { x: 0, y: 0 };
 
-        window.addEventListener('resize', () => {
-            camera.aspect = window.innerWidth / window.innerHeight;
-            camera.updateProjectionMatrix();
-            renderer.setSize(window.innerWidth, window.innerHeight);
-        });
+      canvas.addEventListener("pointerdown", e => {
+        isDragging = true;
+        dragStart = { x: e.clientX, y: e.clientY };
+        lastPtr = { x: e.clientX, y: e.clientY };
+        canvas.classList.add("dragging");
+      });
 
-        // =========================================================================
-        // 11. INITIALIZATION & MAIN ANIMATION LOOP
-        // =========================================================================
-        buildScatteredBonePile();
-        renderSpecimenUI();
-        assembleOrganism();
-        updateSliderLabels();
-
-        let lastTimestamp = performance.now();
-
-        function animate(now) {
-            requestAnimationFrame(animate);
-            const dt = Math.min((now - lastTimestamp) / 1000, 0.05);
-            lastTimestamp = now;
-
-            // Smooth bone pile retraction when entering Focus Loop Mode
-            const targetPileY = STATE.focusLoop ? -2.8 : 0;
-            bonePileGroup.position.y = THREE.MathUtils.lerp(bonePileGroup.position.y, targetPileY, 0.08);
-            bonePileGroup.visible = bonePileGroup.position.y > -2.5;
-
-            // Subtle hover pulse on scattered pile bones
-            interactivePileRoots.forEach((hit) => {
-                const isHovered = STATE.hoveredPileMesh === hit;
-                const targetScale = isHovered ? 1.15 : 1.0;
-                hit.userData.holder.scale.lerp(new THREE.Vector3(targetScale, targetScale, targetScale), 0.18);
-            });
-
-            // Snap-assemble feedback pulse
-            if (STATE.snapFlash > 0) {
-                STATE.snapFlash = Math.max(0, STATE.snapFlash - dt * 3.5);
-                const s = 1 + Math.sin(STATE.snapFlash * Math.PI) * 0.05;
-                organismRoot.scale.setScalar(s);
-            }
-
-            if (!STATE.paused) {
-                updateLocomotion(dt);
-            }
-
-            // Smooth camera preset transition
-            if (targetCameraPos && targetControlsLookAt) {
-                camera.position.lerp(targetCameraPos, 0.08);
-                controls.target.lerp(targetControlsLookAt, 0.08);
-                if (camera.position.distanceTo(targetCameraPos) < 0.05) {
-                    targetCameraPos = null;
-                    targetControlsLookAt = null;
-                }
-            }
-
-            controls.update();
-            renderer.render(scene, camera);
+      window.addEventListener("pointermove", e => {
+        if (isDragging) {
+          const dx = e.clientX - lastPtr.x;
+          const dy = e.clientY - lastPtr.y;
+          lastPtr = { x: e.clientX, y: e.clientY };
+          STATE.cam.targetAzimuth -= dx * 0.0065;
+          STATE.cam.targetElevation = Math.max(0.08, Math.min(1.22, STATE.cam.targetElevation + dy * 0.0055));
+          return;
         }
 
-        window.onload = function() {
-            animate(performance.now());
-        };
-    </script>
+        // Hit test floor bone specimens
+        let best = null;
+        let bestDist = Infinity;
+        for (const slot of floorSlots) {
+          const d = Math.hypot(e.clientX - slot.screenX, e.clientY - slot.screenY);
+          if (d < slot.hitRadius && d < bestDist) {
+            best = slot;
+            bestDist = d;
+          }
+        }
+        STATE.hoveredSlot = best;
+        canvas.classList.toggle("pointer", !!best);
+      });
+
+      window.addEventListener("pointerup", e => {
+        const moved = Math.hypot(e.clientX - dragStart.x, e.clientY - dragStart.y);
+        isDragging = false;
+        canvas.classList.remove("dragging");
+
+        if (moved < 6 && STATE.hoveredSlot) {
+          const spec = STATE.hoveredSlot.spec;
+          STATE.selected[spec.cat] = spec.id;
+          STATE.snapArc = { from: v3(STATE.hoveredSlot.x, 0.45, STATE.hoveredSlot.z), life: 1.0 };
+          trails.limbs = [];
+          if (spec.cat === "limb" && spec.id === "wingsail" && STATE.gait === "crawl") {
+            setGait("fly");
+          }
+        }
+      });
+
+      canvas.addEventListener("wheel", e => {
+        e.preventDefault();
+        STATE.cam.targetDistance = Math.max(6.2, Math.min(24.0, STATE.cam.targetDistance + e.deltaY * 0.01));
+      }, { passive: false });
+
+      function setGait(gait) {
+        STATE.gait = gait;
+        document.querySelectorAll(".gait-btn").forEach(btn => {
+          btn.classList.toggle("active", btn.dataset.gait === gait);
+        });
+        trails.snout = [];
+        trails.tailTip = [];
+        trails.limbs = [];
+      }
+
+      document.querySelectorAll(".gait-btn").forEach(btn => {
+        btn.addEventListener("click", () => setGait(btn.dataset.gait));
+      });
+
+      window.addEventListener("keydown", e => {
+        if (e.key === "t" || e.key === "T") {
+          STATE.showTrails = !STATE.showTrails;
+        }
+      });
+
+      window.addEventListener("resize", resize);
+
+      // =====================================================================
+      // 8. ANIMATION LOOP
+      // =====================================================================
+      resize();
+      let lastTime = performance.now();
+
+      function frame(now) {
+        requestAnimationFrame(frame);
+        const dt = Math.min((now - lastTime) / 1000, 0.05);
+        lastTime = now;
+
+        // Pure uniform pitch-black background edge-to-edge (no vignette, no fog)
+        ctx.fillStyle = BG;
+        ctx.fillRect(0, 0, width, height);
+
+        drawList = [];
+        updateCameraBasis();
+        drawFloorAndGuides(STATE.gait, dt);
+        drawFloorSpecimens(dt);
+        renderCreature(dt);
+        renderHumanSilhouette(STATE.gait, STATE.simTime);
+        flushDrawList();
+        drawBillboardLabels();
+
+        // Update floating hover tag
+        if (STATE.hoveredSlot) {
+          hoverTagText.textContent = STATE.hoveredSlot.spec.label;
+          hoverTag.style.left = STATE.hoveredSlot.screenX + "px";
+          hoverTag.style.top = (STATE.hoveredSlot.screenY - 22) + "px";
+          hoverTag.classList.add("visible");
+        } else {
+          hoverTag.classList.remove("visible");
+        }
+      }
+
+      requestAnimationFrame(frame);
+    })();
+  </script>
 </body>
 </html>
